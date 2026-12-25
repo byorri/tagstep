@@ -66,6 +66,14 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Frage Enter, dann Tab.
         </li>
         <li>
+          „Vorschau“ an einem HTML-, CSS- oder JavaScript-Codeblock stellt eine Live-Vorschau in die Mitschrift, die dem
+          Code beim Tippen folgt.
+        </li>
+        <li>
+          „Ausprobieren“ öffnet eine Kopie des Codes in der Spielwiese. Die Mitschrift ändert sich erst mit „In die
+          Mitschrift übernehmen“.
+        </li>
+        <li>
           „Formatieren“ an einem Codeblock ordnet Einrückung und Leerzeichen. Fehlerhafter Code bleibt unverändert.
         </li>
         <li>PDF: am Tag oder in der Wochenübersicht „PDF“ wählen, dann im Druckfenster „Als PDF speichern“.</li>

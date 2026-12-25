@@ -2,6 +2,40 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.5] – 2026-12-25
+
+Neu:
+- **Live-Vorschau direkt am Codeblock:** HTML-, CSS- und JavaScript-Blöcke haben neben „Ausprobieren“ die Aktion „Vorschau“. Sie
+  setzt das Ergebnis unter den Code oder rechts daneben. Gibt es im Abschnitt schon eine Vorschau, führt „Vorschau“ dorthin.
+  Verschoben wird sie nur, wenn du es auswählst.
+- **Handy und Tablet:** Die Aktionen stehen bei diesen Blöcken in einem eigenen Streifen unter dem Code. Sie verdecken nichts mehr
+  und zeigen alle ihren Namen. Die Blöcke sind dort dafür etwas höher.
+- **/-Menü und Hilfe:** Beide Einträge zur Live-Vorschau stehen gleich nach „Codeblock“. Die Hilfe erklärt Live-Vorschau und
+  Spielwiese.
+
+Behoben:
+- **Überflüssige Konfliktkopien:** Wer direkt nach dem Tippen den Tag wechselte, fand unter „Versionen“ oft eine Kopie „Konflikt“ mit
+  demselben Text. Der letzte Stand wurde doppelt gesendet, jetzt nur noch einmal.
+- **Zwei Fenster im selben Browser:** War Tagstep zweimal offen, konnte das zweite Fenster einen älteren Stand des Tages senden, in
+  dem du gerade schreibst. Dein Text landete dann unter „Versionen“, im Tag stand der ältere. Jetzt sendet nur das Fenster, in dem
+  der Tag offen ist. Echte Konflikte, etwa zwischen zwei Geräten, werden weiter als Kopie aufbewahrt.
+- Beim Darüberfahren wurden die Knöpfe „Formatieren“ und „Code kopieren“ breiter, die Nachbarn sprangen zur Seite.
+- Die Knöpfe am Codeblock blieben beim Drehen des Handys oder beim Ändern der Fensterbreite an der alten Stelle stehen.
+
+Das bleibt gleich:
+- Einträge, Bilder, Versionen, Passwort, Einstellungen und Sicherungen. Es gibt keine Datenumstellung. Schon vorhandene
+  Konfliktkopien bleiben unter „Versionen“ stehen.
+
+Update von 0.7.0-beta.4 oder beta.3:
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.5.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.5-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+  `.env` ist nichts zu ändern, außer dort steht eine feste Version.
+- **Danach** alle offenen Tagstep-Fenster einmal neu laden.
+- **Zurück zu 0.7.0-beta.4** geht mit denselben Daten, in der App oder mit dem alten Setup von Hand.
+
+Bekannte Einschränkungen: Safari auf einem echten iPhone ist noch nicht getestet, nur in einer Nachbildung. Sonst unverändert, siehe
+0.7.0-beta.3.
+
 ## [0.7.0-beta.4] – 2026-12-25
 
 **Aus LernPilot wird Tagstep.** Neuer Name, neues Symbol, sonst dieselbe App. Diese Version schließt außerdem eine

@@ -63,7 +63,8 @@ const DIALOGS = [
       const img = page.locator('[data-content-type="image"] img').first();
       await img.scrollIntoViewIfNeeded();
       await img.hover();
-      await page.getByRole('button', { name: 'Markieren' }).click();
+      // no mouse click: in a very low window it scrolls first, the pointer is off the image then and the button gone
+      await page.getByRole('button', { name: 'Markieren' }).dispatchEvent('click');
     },
   },
   {

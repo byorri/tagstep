@@ -25,7 +25,7 @@ const column = (id: string, children: Block[], width = 1): Block => ({
 const columnList = (id: string, columns: Block[]): Block => ({ id, type: 'columnList', props: {}, children: columns });
 
 /** the chain of blocks from the top level down to `id`, or null */
-function pathTo(doc: Block[], id: string): Block[] | null {
+export function pathTo(doc: Block[], id: string): Block[] | null {
   for (const b of doc) {
     if (b.id === id) return [b];
     const inner = b.children?.length ? pathTo(b.children, id) : null;

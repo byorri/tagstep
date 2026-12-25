@@ -13,10 +13,14 @@ const imageSettled = (img: HTMLImageElement) =>
   });
 
 /** Scrolls to a block inside `root` and highlights it briefly; returns the block's element. */
-export function flashBlock(root: ParentNode | null, blockId: string): Element | null {
+export function flashBlock(
+  root: ParentNode | null,
+  blockId: string,
+  scrollTo: ScrollLogicalPosition = 'center',
+): Element | null {
   const el = root?.querySelector(`[data-id="${CSS.escape(blockId)}"]`) ?? null;
   if (!el) return null;
-  el.scrollIntoView({ block: 'center' });
+  el.scrollIntoView({ block: scrollTo });
   el.classList.add('lp-flash');
   window.setTimeout(() => el.classList.remove('lp-flash'), FLASH_MS);
   return el;

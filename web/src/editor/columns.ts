@@ -16,14 +16,15 @@ export const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-
 // biome-ignore lint/suspicious/noExplicitAny: these helpers serve the app's schema and the plain one in tests
 type AnyEditor = BlockNoteEditor<any, any, any>;
 
-/** One change, one undo step; the cursor goes where the change says. */
+/** One change, one undo step; the cursor goes where the change says, a change without `focus` leaves that to the caller. */
 export function applyColumnChange(editor: AnyEditor, change: ColumnChange | null): boolean {
   if (!change) return false;
   editor.transact(() => {
     if (change.remove.length) editor.removeBlocks(change.remove);
     editor.replaceBlocks([change.replace], change.with as never);
   });
-  if (change.focus && editor.getBlock(change.focus)) editor.setTextCursorPosition(change.focus, 'end');
+  if (!change.focus) return true;
+  if (editor.getBlock(change.focus)) editor.setTextCursorPosition(change.focus, 'end');
   editor.focus();
   return true;
 }

@@ -39,6 +39,7 @@ import { warmSandbox } from '../../playground/warmSandbox.ts';
 import { EditorToolbar } from './EditorToolbar.tsx';
 import { Lightbox, type LightboxImage } from './Lightbox.tsx';
 import { MarkEditor } from './MarkEditor.tsx';
+import { PreviewAction } from './PreviewAction.tsx';
 import { clearTags, paintTags } from './tagHighlight.ts';
 import { useJumpToBlock } from './useJumpToBlock.ts';
 
@@ -49,8 +50,17 @@ const Playground = lazy(() => loadPlayground().then((m) => ({ default: m.Playgro
 const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp';
 const MAX_TAG_SUGGESTIONS = 8;
 
-/** The code or image block under the pointer, cursor or focus, with the position of its action button. */
-type ActiveBlock = { id: string; type: 'codeBlock' | 'image'; top: number; right: number; width: number };
+/** The code or image block under the pointer, cursor or focus, with the place for its action buttons. */
+type ActiveBlock = {
+  id: string;
+  type: 'codeBlock' | 'image';
+  top: number;
+  right: number;
+  width: number;
+  height: number;
+  /** columns stand side by side here, not below each other (editor.css) */
+  sideBySide: boolean;
+};
 
 /** "Frage dazu" in the block menu (⋮⋮): asks about any block without turning its text into the question. */
 function AskAboutItem() {
@@ -284,12 +294,21 @@ export function DayEditor({
   // one action button for the block in use: copy code, enlarge image (works with mouse, touch and keyboard)
   const activeEl = useRef<Element | null>(null);
   const activeId = useRef<string | null>(null);
+  // the buttons follow their block when the window is resized, the phone turned or the block put into a column
+  const resized = useRef<ResizeObserver | null>(null);
+  // while the menu of a button is open, the buttons stay where they are
+  const menuOpen = useRef(false);
   const track = useCallback((target: Element | null) => {
+    if (menuOpen.current) return;
     const el = target?.closest('[data-content-type="codeBlock"], [data-content-type="image"]');
-    activeEl.current = el ?? null;
     const outer = el?.closest('[data-id]');
     const id = outer?.getAttribute('data-id');
     if (!el || !id || !wrap.current) return;
+    if (activeEl.current !== el) {
+      activeEl.current = el;
+      resized.current?.disconnect();
+      resized.current?.observe(el);
+    }
     const box = el.getBoundingClientRect();
     const base = wrap.current.getBoundingClientRect();
     setActive({
@@ -298,6 +317,8 @@ export function DayEditor({
       top: box.top - base.top + 6,
       right: base.right - box.right + 6,
       width: box.width - 12,
+      height: box.height - 12,
+      sideBySide: getComputedStyle(wrap.current).getPropertyValue('--lp-columns-stack') === '',
     });
     // a note belongs to its block: kept while the same block is edited, dropped on another one
     if (activeId.current !== id) {
@@ -306,14 +327,21 @@ export function DayEditor({
     }
     activeId.current = id;
   }, []);
+  const trackBlock = useCallback(
+    (id: string) => track(wrap.current?.querySelector(`[data-id="${CSS.escape(id)}"] [data-content-type]`) ?? null),
+    [track],
+  );
   useEffect(() => {
     return editor.onSelectionChange(() => {
       const current = editor.getTextCursorPosition().block;
-      if (current.type === 'codeBlock') {
-        track(wrap.current?.querySelector(`[data-id="${CSS.escape(current.id)}"] [data-content-type]`) ?? null);
-      }
+      if (current.type === 'codeBlock') trackBlock(current.id);
     });
-  }, [editor, track]);
+  }, [editor, trackBlock]);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => activeEl.current?.isConnected && track(activeEl.current));
+    resized.current = observer;
+    return () => observer.disconnect();
+  }, [track]);
 
   const imageOf = (id: string) =>
     wrap.current?.querySelector<HTMLImageElement>(`[data-id="${CSS.escape(id)}"] img`) ?? null;
@@ -424,7 +452,8 @@ export function DayEditor({
   };
 
   const activeBlock = active ? editor.getBlock(active.id) : undefined;
-  const actionLabel = active?.type === 'image' ? 'Groß anzeigen' : copied ? 'Kopiert' : 'Code kopieren';
+  const actionLabel = active?.type === 'image' ? 'Groß anzeigen' : copied ? 'Kopiert' : 'Kopieren';
+  const isWebCode = activeBlock?.type === 'codeBlock' && webLanguage(activeBlock.props.language) !== null;
 
   return (
     <section className="lp-editorcard" aria-label="Mitschrift">
@@ -449,7 +478,12 @@ export function DayEditor({
         ref={wrap}
         onPointerOver={(e) => track(e.target as Element)}
         onPointerDown={(e) => track(e.target as Element)}
-        onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'mouse' || menuOpen.current) return;
+          activeEl.current = null;
+          resized.current?.disconnect();
+          setActive(null);
+        }}
         onLoadCapture={() => activeEl.current && track(activeEl.current)}
         onFocus={(e) => track(e.target as Element)}
         onKeyDownCapture={(e) => handleCodeKey(editor, e, (id) => void formatBlock(id))}
@@ -476,75 +510,98 @@ export function DayEditor({
           />
           <SuggestionMenuController triggerCharacter="#" getItems={tagItems} />
           <SideMenuController sideMenu={LpSideMenu} />
-        </BlockNoteView>
-        {active && (
-          // follows the active block; the only position that cannot live in the stylesheet
-          <div
-            className="lp-blockactions"
-            style={{ top: active.top, right: active.right, '--lp-block-w': `${active.width}px` } as CSSProperties}
-          >
-            {formatNote && (
-              <span className="lp-blockactions__note" role="status">
-                {formatNote}
-              </span>
-            )}
-            {activeBlock?.type === 'image' && activeBlock.props.url && (
-              <>
-                <button
-                  type="button"
-                  className="lp-blockaction"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => cycleWidth(active.id)}
-                  title="Wie auf dem Bildschirm, halbe oder ganze Breite"
-                >
-                  <Icon name="width" size={16} />
-                  <span className="lp-blockaction__label">Breite</span>
-                </button>
-                <button
-                  type="button"
-                  className="lp-blockaction"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => mark(active.id)}
-                >
-                  <Icon name="pen" size={16} />
-                  <span className="lp-blockaction__label">Markieren</span>
-                </button>
-              </>
-            )}
-            {activeBlock?.type === 'codeBlock' && webLanguage(activeBlock.props.language) && (
-              <button
-                type="button"
-                className="lp-blockaction"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => openPlayground(active.id)}
-                title="In der Spielwiese ausprobieren, ohne die Mitschrift zu ändern"
-              >
-                <Icon name="flask" size={16} />
-                <span className="lp-blockaction__tip">Ausprobieren</span>
-              </button>
-            )}
-            {activeBlock?.type === 'codeBlock' && canFormat(activeBlock.props.language) && (
-              <button
-                type="button"
-                className="lp-blockaction"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void formatBlock(active.id)}
-              >
-                <Icon name="format" size={16} />
-                <span className="lp-blockaction__label">Formatieren</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="lp-blockaction"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void runBlockAction(active)}
+          {active && (
+            // follows the active block; the only position that cannot live in the stylesheet
+            <div
+              className="lp-blockactions"
+              data-web={isWebCode || undefined}
+              style={
+                {
+                  top: active.top,
+                  right: active.right,
+                  '--lp-block-w': `${active.width}px`,
+                  '--lp-block-h': `${active.height}px`,
+                } as CSSProperties
+              }
             >
-              <Icon name={active.type === 'image' ? 'expand' : copied ? 'check' : 'copy'} size={16} />
-              <span className="lp-blockaction__label">{actionLabel}</span>
-            </button>
-          </div>
-        )}
+              {formatNote && (
+                <span className="lp-blockactions__note" role="status">
+                  {formatNote}
+                </span>
+              )}
+              {activeBlock?.type === 'image' && activeBlock.props.url && (
+                <>
+                  <button
+                    type="button"
+                    className="lp-blockaction"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => cycleWidth(active.id)}
+                    title="Wie auf dem Bildschirm, halbe oder ganze Breite"
+                  >
+                    <Icon name="width" size={16} />
+                    <span className="lp-blockaction__label">Breite</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lp-blockaction"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => mark(active.id)}
+                  >
+                    <Icon name="pen" size={16} />
+                    <span className="lp-blockaction__label">Markieren</span>
+                  </button>
+                </>
+              )}
+              {isWebCode && (
+                <PreviewAction
+                  id={active.id}
+                  sideBySide={active.sideBySide}
+                  onMenu={(open) => {
+                    menuOpen.current = open;
+                    if (!open) trackBlock(active.id);
+                  }}
+                />
+              )}
+              {isWebCode && (
+                <button
+                  type="button"
+                  className="lp-blockaction"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => openPlayground(active.id)}
+                  title="In der Spielwiese ausprobieren, ohne die Mitschrift zu ändern"
+                >
+                  <Icon name="flask" size={16} />
+                  <span className="lp-blockaction__label">Ausprobieren</span>
+                </button>
+              )}
+              {activeBlock?.type === 'codeBlock' && canFormat(activeBlock.props.language) && (
+                <button
+                  type="button"
+                  className="lp-blockaction"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void formatBlock(active.id)}
+                >
+                  <Icon name="format" size={16} />
+                  <span className="lp-blockaction__label" data-quiet={isWebCode || undefined}>
+                    Formatieren
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="lp-blockaction"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void runBlockAction(active)}
+                aria-label={actionLabel === 'Kopieren' ? 'Code kopieren' : undefined}
+              >
+                <Icon name={active.type === 'image' ? 'expand' : copied ? 'check' : 'copy'} size={16} />
+                <span className="lp-blockaction__label" data-quiet={isWebCode || undefined}>
+                  {actionLabel}
+                </span>
+              </button>
+            </div>
+          )}
+        </BlockNoteView>
       </div>
       {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(null)} />}
       {playground && (

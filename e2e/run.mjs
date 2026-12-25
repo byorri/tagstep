@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, devices } from 'playwright-core';
+import { chromium, devices, webkit } from 'playwright-core';
 import { nextLessonDay } from '../shared/calendar.ts';
 import { DOC_FORMAT } from '../shared/document.ts';
 
@@ -1270,6 +1270,50 @@ await step('Browser-Neustart mit ungesendeter Änderung (offline geschlossen)', 
   return 'weiterhin angemeldet, Entwurf aus dem Browser-Speicher gesendet';
 });
 
+await step('Tageswechsel direkt nach dem Tippen und zweites Fenster: keine überflüssige Konfliktkopie', async () => {
+  const go = (p, day) => p.evaluate((d) => (location.hash = '#/tag/' + d), day);
+  const type = async (p, text) => {
+    await editor(p).click();
+    await p.keyboard.type(text);
+  };
+  const check = async (day, text) => {
+    const revs = await page.evaluate(async (d) => (await fetch(`/api/days/${d}/revisions`)).json(), day);
+    assert(!revs.some((r) => r.kind === 'konflikt'), `${day}: überflüssige Konfliktkopie`);
+    assert(docText((await serverDay(day)).doc).includes(text), `${day}: der neueste Text fehlt`);
+  };
+  const days = ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17'];
+  for (const [i, day] of days.entries()) {
+    await page.goto(BASE + '/#/tag/' + day);
+    await editor().waitFor();
+    await type(page, 'schnell weiter');
+    await page.waitForTimeout(150 + i * 250); // before the save is due, and while it is under way
+    await go(page, '2026-09-18');
+    if (i % 2) await go(page, day); // and straight back
+    await page.waitForTimeout(1500);
+    await check(day, 'schnell weiter');
+  }
+
+  // a second window on another day sends what waits in the background, but not what is being written here
+  const day = '2026-09-10';
+  const other = await page.context().newPage();
+  await watch(other);
+  await other.goto(BASE + '/#/tag/2026-09-11');
+  await editor(other).waitFor();
+  await page.goto(BASE + '/#/tag/' + day);
+  await editor().waitFor();
+  await editor().click();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.type(`Satz ${i}. `);
+    await page.waitForTimeout(300);
+    await other.evaluate(() => window.dispatchEvent(new Event('online')));
+  }
+  await page.waitForTimeout(300);
+  await waitSaved();
+  await other.close();
+  assert((await editor().innerText()).includes('Satz 5'), 'der geschriebene Text wurde ersetzt');
+  await check(day, 'Satz 0. Satz 1. Satz 2. Satz 3. Satz 4. Satz 5.');
+});
+
 await step('Zwei Geräte gleichzeitig: nichts wird überschrieben', async () => {
   const D5 = '2026-12-21';
   const b = await chromium.launch(browserOpts);
@@ -1815,6 +1859,341 @@ await step('Live-Vorschau über das /-Menü: „daneben“ stellt sie als Spalte
   assert(top.join(' ') === 'heading [codeBlock | codePreview] paragraph', 'Aufbau: ' + top.join(' '));
 });
 
+const blockCode = (p, id) => p.locator(`[data-id="${id}"] [data-content-type="codeBlock"]`).first();
+const previewButton = (p) => p.locator('.lp-blockactions').getByRole('button', { name: 'Vorschau', exact: true });
+/** the saved day as text: block types, [x | y] for columns; an empty paragraph BlockNote adds to write on is left out */
+const dayShape = async (day, p = page) => {
+  await waitSaved(p);
+  return (await serverDay(day, p)).doc
+    .filter((b) => b.type !== 'paragraph' || b.content.length)
+    .map((b) =>
+      b.type === 'columnList'
+        ? `[${b.children.map((c) => c.children.map((x) => x.type).join('+')).join(' | ')}]`
+        : b.type,
+    )
+    .join(' ');
+};
+const menuTexts = async () => {
+  await page.getByRole('menuitem').first().waitFor();
+  return page.getByRole('menuitem').allInnerTexts();
+};
+const inView = (locator) =>
+  locator.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 1;
+  });
+const previewDay = (prefix, rest = []) => [
+  heading(`${prefix}-h`, 'Leiste'),
+  code(`${prefix}-html`, 'html', '<nav class="leiste">Start</nav>'),
+  code(`${prefix}-css`, 'css', '.leiste {\n  color: rgb(0, 0, 200);\n}'),
+  {
+    id: `${prefix}-p`,
+    type: 'paragraph',
+    props: {},
+    content: [{ type: 'text', text: 'Notiz', styles: {} }],
+    children: [],
+  },
+  ...rest,
+];
+
+await step('Vorschau am Codeblock (Maus): Auswahl, unter den Code oder daneben, Cursor bleibt, Strg+Z', async () => {
+  const day = '2026-09-21';
+  await putDay(day, previewDay('vb'));
+  await page.goto(BASE + '/#/tag/' + day);
+  await blockCode(page, 'vb-html').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('<p>a</p>');
+  await previewButton(page).click();
+  const offered = await menuTexts();
+  await shot('32-vorschau-menue');
+  await page.getByRole('menuitem', { name: /Unter dem Code/ }).click();
+  await page.locator('.lp-preview').waitFor();
+  const below = await dayShape(day);
+  const seen = await inView(page.locator('.lp-preview'));
+  // writing goes on where it was, and Strg+Z takes back only the preview
+  await page.keyboard.type('<b>b</b>');
+  await page.waitForFunction(() => /<b>b<\/b>/.test(document.querySelector('.lp-preview iframe')?.srcdoc ?? ''));
+  await page.keyboard.press('Control+z');
+  const text = async () => (await blockCode(page, 'vb-html').locator('code').textContent()) ?? '';
+  const undoneText = await text();
+  await page.keyboard.press('Control+z');
+  await page.locator('.lp-preview').waitFor({ state: 'detached' });
+  const kept = await text();
+
+  await blockCode(page, 'vb-css').click();
+  await page.keyboard.press('Control+Home');
+  await blockCode(page, 'vb-css')
+    .locator('code')
+    .click({ position: { x: 4, y: 8 } });
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await previewButton(page).click();
+  await page.getByRole('menuitem', { name: /Rechts neben diesem Codeblock/ }).click();
+  await page.locator('.lp-columns .lp-preview').waitFor();
+  await page.keyboard.type('xy');
+  const beside = await dayShape(day);
+  const css = await blockCode(page, 'vb-css').locator('code').textContent();
+  // the buttons moved with the block into its column
+  const { inColumn, middleFree } = await page.locator('.lp-blockactions').evaluate((row) => {
+    const column = document.querySelector('[data-id="vb-css"]').getBoundingClientRect();
+    const b = row.getBoundingClientRect();
+    const first = row.querySelector('button').getBoundingClientRect();
+    return {
+      inColumn: b.left >= column.left && b.right <= column.right + 1,
+      middleFree: first.left > (column.left + column.right) / 2,
+    };
+  });
+  await shot('33-vorschau-daneben');
+  assert(offered.length === 2, 'Angebot: ' + JSON.stringify(offered));
+  assert(below === 'heading codeBlock codeBlock codePreview paragraph', 'Unter dem Code: ' + below);
+  assert(seen, 'die neue Vorschau ist nicht im Bild');
+  assert(undoneText.endsWith('<p>a</p>'), 'Strg+Z nach dem Weiterschreiben: ' + undoneText);
+  assert(kept.endsWith('<p>a</p>'), 'Strg+Z nahm mehr als die Vorschau: ' + kept);
+  assert(beside === 'heading codeBlock [codeBlock | codePreview] paragraph', 'Daneben: ' + beside);
+  assert(css?.startsWith('.xyleiste'), 'der Cursor blieb nicht im Code: ' + css);
+  assert(inColumn, 'die Knöpfe stehen nicht an ihrem Block');
+  assert(middleFree, 'die Knöpfe verdecken in der Spalte die Mitte der ersten Codezeile');
+});
+
+await step('Vorschau am Codeblock: eine vorhandene bleibt, wo sie ist, bis man das Verschieben wählt', async () => {
+  const day = '2026-09-22';
+  const filler = Array.from({ length: 40 }, (_, i) => ({
+    id: `vv-${i}`,
+    type: 'paragraph',
+    props: {},
+    content: [{ type: 'text', text: `Zeile ${i}`, styles: {} }],
+    children: [],
+  }));
+  await putDay(day, [...previewDay('vv', filler), preview('vv-prev')]);
+  await page.goto(BASE + '/#/tag/' + day);
+  const revision = async () => (await serverDay(day)).revision;
+  const before = await revision();
+  await blockCode(page, 'vv-css').click();
+  await previewButton(page).click();
+  const offered = await menuTexts();
+  await shot('34-vorschau-vorhanden');
+  await page.getByRole('menuitem', { name: /springen/ }).click();
+  await page.locator('[data-id="vv-prev"].lp-flash').first().waitFor();
+  const seen = await inView(page.locator('.lp-preview'));
+  await page.waitForTimeout(1500); // longer than the pause before saving
+  const after = await revision();
+
+  await blockCode(page, 'vv-css').click();
+  await previewButton(page).click();
+  await page.getByRole('menuitem', { name: /verschieben/ }).click();
+  await page.locator('.lp-columns [data-id="vv-prev"]').first().waitFor();
+  const previews = await page.locator('.lp-preview').count();
+  await waitSaved();
+  const moved = await revision();
+  // now it stands beside: there is nothing to choose, the button leads to it
+  await previewButton(page).click();
+  await page.locator('[data-id="vv-prev"].lp-flash').first().waitFor();
+  const menus = await page.getByRole('menuitem').count();
+  await page.waitForTimeout(1500);
+  const last = await revision();
+  assert(offered.length === 2 && /springen/.test(offered[0]), 'Angebot: ' + JSON.stringify(offered));
+  assert(seen, 'der Sprung zeigt die Vorschau nicht');
+  assert(after === before, 'der Sprung hat die Mitschrift geändert');
+  assert(moved > before && previews === 1, `verschoben: Stand ${moved}, ${previews} Vorschauen`);
+  assert(menus === 0 && last === moved, `daneben: ${menus} Einträge, Stand ${last} statt ${moved}`);
+});
+
+await step('Vorschau am Codeblock mit der Tastatur: Pfeiltasten, Esc zurück zum Knopf, Enter', async () => {
+  const day = '2026-09-23';
+  await putDay(day, previewDay('vt'));
+  await page.goto(BASE + '/#/tag/' + day);
+  await blockCode(page, 'vt-css').click();
+  await previewButton(page).focus();
+  const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '');
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem').first().waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('[role="menu"]'));
+  await page.keyboard.press('ArrowDown');
+  if (!/daneben/.test(await focused())) await page.keyboard.press('ArrowDown'); // the first press enters the list
+  const second = await focused();
+  const expanded = await previewButton(page).getAttribute('aria-expanded');
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem').first().waitFor({ state: 'detached' });
+  const back = await focused();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.closest('[role="menu"]'));
+  while (!/daneben/.test(await focused())) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.locator('.lp-columns .lp-preview').waitFor();
+  const inEditor = await page.evaluate(() => !!document.activeElement?.closest('.bn-editor'));
+  await waitSaved();
+  assert(/daneben/.test(second), 'Pfeiltaste führt zu: ' + second);
+  assert(expanded === 'true', 'aria-expanded: ' + expanded);
+  assert(back === 'Vorschau', 'nach Esc liegt der Fokus auf: ' + back.slice(0, 40));
+  assert(inEditor, 'nach der Auswahl liegt der Fokus nicht im Text');
+});
+
+await step('Schmales Fenster mit Maus: Vorschau ohne Auswahl unter den Code, Namen als Tooltip', async () => {
+  const day = '2026-09-24';
+  await putDay(day, previewDay('vs'));
+  await page.setViewportSize({ width: 520, height: 900 });
+  await page.goto(BASE + '/#/tag/' + day);
+  await blockCode(page, 'vs-css').hover();
+  const label = previewButton(page).locator('.lp-blockaction__label');
+  const width = () => label.evaluate((e) => e.getBoundingClientRect().width);
+  await blockCode(page, 'vs-css').click();
+  const quiet = await width();
+  await previewButton(page).focus();
+  const named = await width();
+  await previewButton(page).click();
+  await page.locator('.lp-preview').waitFor();
+  const menus = await page.getByRole('menuitem').count();
+  const shape = await dayShape(day);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert(quiet <= 1 && named > 40, `Name ${quiet} px, mit Fokus ${named} px`);
+  assert(menus === 0, 'Auswahl trotz schmalem Fenster');
+  assert(shape === 'heading codeBlock codeBlock codePreview paragraph', 'Aufbau: ' + shape);
+});
+
+/** "Vorschau" by touch on phones of three widths and a tablet; the same for Edge and WebKit, the engine of Safari. */
+async function previewByTouch(engine, launch, day) {
+  const b = await engine.launch(launch);
+  const report = [];
+  try {
+    for (const [i, [width, height]] of [
+      [390, 844],
+      [360, 740],
+      [320, 568],
+      [820, 1180],
+    ].entries()) {
+      const date = `${day}${i}`;
+      await putDay(date, previewDay(`vh${i}`));
+      const m = await b.newContext({
+        viewport: { width, height },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        storageState: await ctx.storageState(),
+      });
+      const p = await m.newPage();
+      const errors = [];
+      // Safari does not know interactive-widget (index.html, for Android) and says so
+      const known = /interactive-widget/;
+      p.on('console', (e) => e.type() === 'error' && !known.test(e.text()) && errors.push(e.text()));
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.goto(`${BASE}/#/tag/${date}`);
+      const css = blockCode(p, `vh${i}-css`);
+      await css.waitFor();
+      await p.evaluate(() => document.fonts.ready);
+      const idle = await css.evaluate((e) => e.getBoundingClientRect().height);
+      await css.tap({ position: { x: 60, y: 40 } });
+      await previewButton(p).waitFor();
+      const row = await css.evaluate((block) => {
+        const box = block.getBoundingClientRect();
+        const text = block.querySelector('code').getBoundingClientRect();
+        const buttons = [...document.querySelectorAll('.lp-blockaction')].map((el) => ({
+          name: el.querySelector('.lp-blockaction__label'),
+          box: el.getBoundingClientRect(),
+        }));
+        return {
+          height: box.height,
+          count: buttons.length,
+          lines: new Set(buttons.map((x) => Math.round(x.box.top))).size,
+          smallest: Math.min(...buttons.map((x) => Math.min(x.box.height, x.box.width))),
+          inside: buttons.every(
+            (x) => x.box.left >= box.left && x.box.right <= box.right && x.box.bottom <= box.bottom,
+          ),
+          coversCode: buttons.some((x) => x.box.top < text.bottom),
+          named: buttons.every((x) => {
+            const n = x.name.getBoundingClientRect();
+            return n.width > 20 && n.left >= x.box.left && n.right <= x.box.right && n.bottom <= x.box.bottom;
+          }),
+          sideways: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      const name = `35-vorschau-touch-${engine.name()}-${width}`;
+      await shot(name, p);
+      await previewButton(p).tap();
+      const tablet = width > 800;
+      if (tablet) {
+        const items = p.getByRole('menuitem');
+        await items.first().waitFor();
+        const heights = await items.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+        await shot(`${name}-menue`, p);
+        assert(heights.length === 2 && Math.min(...heights) >= 48, 'Menü auf dem Tablet: ' + heights.join(', '));
+        await items.last().tap();
+      }
+      await p.locator('.lp-preview').waitFor();
+      await p.waitForTimeout(400);
+      const seen = await inView(p.locator('.lp-preview'));
+      // its head must be visible, not under the app's bar at the top
+      const bar = await p.locator('.lp-preview__label').evaluate((e) => {
+        const b = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+      });
+      const follows = await css.evaluate((block) => {
+        const b = block.getBoundingClientRect();
+        const row = document.querySelector('.lp-blockactions').getBoundingClientRect();
+        return Math.abs(row.left - b.left - 6) < 1.5 && Math.abs(b.right - row.right - 6) < 1.5;
+      });
+      const typing = await p.evaluate(() => !!document.activeElement?.closest('.bn-editor'));
+      await shot(`${name}-danach`, p);
+      const shape = await dayShape(date, p);
+      await m.close();
+      const at = `${width} px: `;
+      assert(row.count === 4 && row.named, at + 'Name fehlt oder ragt heraus');
+      assert(row.lines === (width === 320 ? 2 : 1), `${at}${row.lines} Zeilen`);
+      assert(row.smallest >= 48, `${at}Knopf nur ${row.smallest} px`);
+      assert(row.inside && !row.coversCode, at + 'die Leiste verdeckt Code oder ragt heraus');
+      assert(Math.abs(row.height - idle) < 1, `${at}der Block springt beim Antippen um ${row.height - idle} px`);
+      assert(row.sideways <= 0, at + 'waagerechtes Scrollen');
+      assert(bar && (seen || height < 700), at + 'die Vorschau ist nicht im Bild');
+      assert(follows, at + 'die Leiste folgt ihrem Block nicht');
+      assert(!typing, at + 'die Bildschirmtastatur bliebe offen');
+      assert(
+        shape === `heading codeBlock ${tablet ? '[codeBlock | codePreview]' : 'codeBlock codePreview'} paragraph`,
+        at + shape,
+      );
+      assert(errors.length === 0, at + errors.join(' | '));
+      report.push(`${width}: ${row.lines} Zeile${row.lines > 1 ? 'n' : ''}`);
+    }
+  } finally {
+    await b.close();
+  }
+  return report.join(', ');
+}
+await step('Vorschau am Codeblock mit Touch: 390, 360, 320 px und Tablet', () =>
+  previewByTouch(chromium, browserOpts, '2026-10-1'),
+);
+// Safari's engine, where Playwright's WebKit is installed: E2E_WEBKIT=<path to its program>. No real iPhone.
+if (process.env.E2E_WEBKIT)
+  await step('Vorschau am Codeblock mit Touch in WebKit (Engine von Safari)', () =>
+    previewByTouch(webkit, { executablePath: process.env.E2E_WEBKIT }, '2026-10-2'),
+  );
+
+await step('/-Menü: die Live-Vorschau steht gleich nach „Codeblock“; die Hilfe erklärt beides', async () => {
+  const day = '2026-09-25';
+  await putDay(day, [
+    code('sm-css', 'css', 'p {}'),
+    { id: 'sm-p', type: 'paragraph', props: {}, content: [], children: [] },
+  ]);
+  await page.goto(BASE + '/#/tag/' + day);
+  await page.locator('[data-id="sm-p"] [data-content-type="paragraph"]').click();
+  await page.keyboard.type('/');
+  const options = page.locator('[role="option"]'); // not the languages of the code block's own list
+  await options.first().waitFor();
+  const names = (await options.allInnerTexts()).map((t) => t.split('\n')[0]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Backspace');
+  await waitSaved();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('?');
+  const help = await page.locator('dialog[open]').innerText();
+  await page.keyboard.press('Escape');
+  const at = names.indexOf('Codeblock');
+  assert(
+    names.slice(at, at + 3).join(' ') === 'Codeblock Live-Vorschau Live-Vorschau daneben',
+    'Reihenfolge: ' + names.slice(Math.max(0, at - 1), at + 4).join(', '),
+  );
+  assert(/Live-Vorschau/.test(help) && /Spielwiese/.test(help), 'die Hilfe nennt Live-Vorschau oder Spielwiese nicht');
+  return `Platz ${at + 2} und ${at + 3} von ${names.length}`;
+});
+
 await step('JavaScript in der Vorschau läuft erst nach „Ausführen“, Ausgaben und Fehler mit Zeile', async () => {
   const day = '2026-11-04';
   await putDay(day, [
@@ -2329,7 +2708,14 @@ await step('Blockierendes Skript ohne Schleife: nach 3 s angehalten, die App ble
   // the stopped script still runs in the browser (Edge may give the next frame the same process): the next run
   // says so instead of "offline"; reloading keeps the notes (whether it frees the process is up to the browser)
   await page.locator('.lp-preview').getByRole('button', { name: 'Ausführen' }).click();
-  await page.locator('.lp-frame__hung', { hasText: 'noch mit dem angehaltenen Skript' }).waitFor({ timeout: 6000 });
+  await page
+    .locator('.lp-frame__hung', { hasText: 'noch mit dem angehaltenen Skript' })
+    .waitFor({ timeout: 6000 })
+    .catch(async (e) => {
+      // "Angehalten" here means a fresh process: the script ran and was stopped a second time
+      const shown = await page.locator('.lp-preview').innerText({ timeout: 2000 });
+      throw new Error(`Zweiter Lauf: ${e.message.split('\n')[0]} / Vorschau: ${shown.replace(/\n+/g, ' | ')}`);
+    });
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Seite neu laden' }).click()]);
   await page.locator('.lp-preview').waitFor();
   assert(await page.getByText('weiter', { exact: false }).count(), 'Text nach dem Neuladen weg');

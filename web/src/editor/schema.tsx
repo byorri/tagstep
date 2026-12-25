@@ -338,14 +338,17 @@ export function slashItems(editor: LpEditor): DefaultReactSuggestionItem[] {
       insertOrUpdateBlockForSlashMenu(editor, { type: 'callout', props: markerProps(kind) });
     },
   }));
-  const defaults = getDefaultReactSlashMenuItems(editor).map((item) =>
+  const defaults = getDefaultReactSlashMenuItems(editor).flatMap((item) =>
     'key' in item && item.key === 'code_block'
-      ? {
-          ...item,
-          onItemClick: () =>
-            insertOrUpdateBlockForSlashMenu(editor, { type: 'codeBlock', props: { language: preferredLanguage() } }),
-        }
-      : item,
+      ? [
+          {
+            ...item,
+            onItemClick: () =>
+              insertOrUpdateBlockForSlashMenu(editor, { type: 'codeBlock', props: { language: preferredLanguage() } }),
+          },
+          ...previewItems(editor, item.group),
+        ]
+      : [item],
   );
   const columns: DefaultReactSuggestionItem = {
     title: 'Spalten',
@@ -355,17 +358,16 @@ export function slashItems(editor: LpEditor): DefaultReactSuggestionItem[] {
     icon: <Icon name="columns" size={18} />,
     onItemClick: () => addColumns(editor),
   };
-  return [...markers, ...defaults, ...previewItems(editor, defaults), columns, ...columnSlashItems(editor)];
+  return [...markers, ...defaults, columns, ...columnSlashItems(editor)];
 }
 
 /**
- * The live preview (ADR 0006), next to BlockNote's code block in the menu; "daneben" right after a code block puts
- * it in a column beside that block, the way to see CSS and its result side by side.
+ * The live preview (ADR 0006), right after BlockNote's code block in the menu; "daneben" right after a code block
+ * puts it in a column beside that block, the way to see CSS and its result side by side.
  */
-function previewItems(editor: LpEditor, defaults: DefaultReactSuggestionItem[]): DefaultReactSuggestionItem[] {
-  const code = defaults.find((item) => 'key' in item && item.key === 'code_block');
+function previewItems(editor: LpEditor, group: string | undefined): DefaultReactSuggestionItem[] {
   const base = {
-    group: code?.group,
+    group,
     icon: <Icon name="preview" size={18} />,
     aliases: ['vorschau', 'preview', 'live', 'ergebnis'],
   };

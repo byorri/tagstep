@@ -37,7 +37,8 @@ export function patterns() {
   }
   // whole words only: a short user name can also be part of an ordinary identifier
   const words = own
-    .filter((w) => w && w.length >= 3)
+    // the git name may be the publisher's, which every package states on purpose
+    .filter((w) => w && w.length >= 3 && w !== PRODUCT.publisher.replace(/\.$/, ''))
     .map((w) => new RegExp(`(^|[^a-z0-9])${w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i'));
   const always = [/[a-z]:\\users\\/i, /\.tail[0-9a-f]{4,}\.ts\.net/i];
   // example addresses and e-mails of package authors are fine in third-party code, not in ours
