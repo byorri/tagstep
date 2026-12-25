@@ -1,0 +1,770 @@
+/* The other pages: search, topics, questions, week and archive, settings, login. */
+
+.lp-page {
+  container: page / inline-size;
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) 8rem;
+}
+.lp-page--wide {
+  max-width: var(--page-max-wide);
+}
+.lp-page h1 {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-2xl);
+}
+.lp-page h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  font-size: var(--text-xl);
+}
+@media (max-width: 53.6875rem) {
+  .lp-page {
+    padding: var(--space-3) var(--space-3) 8rem;
+  }
+  .lp-page h1 {
+    font-size: var(--text-xl);
+  }
+}
+
+/* ---------- search ---------- */
+.lp-searchbar input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  font-size: var(--text-lg);
+}
+.lp-searchbar input:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+.lp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0;
+}
+
+/* result lists: search hits, topic sections, marked blocks, topics */
+.lp-hits,
+.lp-sections,
+.lp-markers,
+.lp-topiclist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.lp-hit,
+.lp-section,
+.lp-topiclist a,
+.lp-marker {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.lp-hit:hover,
+.lp-section:hover,
+.lp-topiclist a:hover {
+  border-color: var(--color-accent);
+}
+.lp-hit__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+.lp-hit__date {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.lp-hit__heading {
+  font-weight: 600;
+}
+.lp-hit__text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.lp-hit__text img {
+  flex: none;
+  width: 6rem;
+  height: 4rem;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+/* ---------- topics ---------- */
+.lp-topiclist__tag {
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.lp-section__excerpt {
+  color: var(--color-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lp-section__imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.lp-section__imgs img {
+  /* the width attribute only reserves space; once loaded the image keeps its own proportions */
+  width: auto;
+  height: 4.5rem;
+  max-width: 9rem;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+/* ---------- questions and key sentences ---------- */
+.lp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+.lp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: var(--text-md);
+}
+.lp-tab svg {
+  color: var(--kind-fg);
+}
+.lp-tab[aria-current="page"] {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  font-weight: 600;
+}
+.lp-marker {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-left: 4px solid var(--kind-fg);
+}
+.lp-marker__link {
+  display: grid;
+  gap: 2px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.lp-marker__about {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.lp-marker__due {
+  font-size: var(--text-sm);
+  color: var(--kind-fg);
+}
+.lp-marker__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.lp-marker.is-done .lp-marker__text {
+  color: var(--color-text-muted);
+}
+
+/* ---------- week and archive ---------- */
+.lp-weekhead {
+  /* the print link moves below the week where both do not fit (it stuck out at 320 px, browser zoom 400 %) */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lp-weekhead h1 {
+  margin: 0;
+}
+.lp-weekhead h1 .lp-muted {
+  margin-left: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 400;
+}
+/* Monday to Friday: a compact list by default, five columns where the page is wide enough */
+.lp-weekgrid {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.lp-weekcard {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: var(--text-md);
+}
+.lp-weekcard > :not(.lp-weekcard__date) {
+  grid-column: 2;
+}
+.lp-weekcard:hover {
+  border-color: var(--color-accent);
+}
+.lp-weekcard.is-today {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+/* an empty day takes one line and steps back, so the days with notes stand out */
+.lp-weekcard.is-empty {
+  padding-block: var(--space-2);
+  background: transparent;
+  border-style: dashed;
+}
+.lp-weekcard__date {
+  grid-row: 1 / span 3;
+}
+.lp-weekcard__date strong {
+  font-size: var(--text-lg);
+}
+.lp-weekcard__titles {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.lp-weekcard__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+@container page (width >= 50rem) {
+  .lp-weekgrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .lp-weekcard {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .lp-weekcard.is-today {
+    box-shadow: inset 0 3px 0 var(--color-accent);
+  }
+  .lp-weekcard__foot {
+    margin-top: auto;
+  }
+}
+
+/* the archive: one fold per month, inside the weeks in columns */
+.lp-archive {
+  display: grid;
+  gap: var(--space-2);
+}
+.lp-archive__month {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.lp-archive__month summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lp-archive__month summary .lp-muted {
+  font-weight: 400;
+  font-size: var(--text-md);
+}
+.lp-archive__weeks {
+  columns: 17rem;
+  column-gap: var(--space-5);
+  padding: 0 var(--space-4) var(--space-3);
+}
+.lp-archive section {
+  break-inside: avoid;
+  margin-bottom: var(--space-3);
+}
+.lp-archive h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+.lp-archive h3 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+}
+.lp-archive ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-archive li a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-sm);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: var(--text-md);
+}
+.lp-archive li a:hover {
+  background: var(--color-panel);
+}
+.lp-archive__date {
+  flex: none;
+  width: 4.5rem;
+  color: var(--color-text-muted);
+}
+
+/* ---------- settings: one page, five sections, a jump list (variant A, 0.7.0-beta.2) ---------- */
+.lp-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-6);
+}
+/* narrow: the jump list is one scrollable row above the sections, so it costs a single line of height */
+.lp-settings__nav ul {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0 0 var(--space-1);
+  list-style: none;
+  overflow-x: auto;
+}
+.lp-settings__nav button {
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-settings__nav button:hover {
+  background: var(--color-panel);
+}
+/* wide: a column of its own, and only where the sections keep the width of a normal page beside it */
+@container page (width >= 64rem) {
+  .lp-settings {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+  .lp-settings__nav {
+    position: sticky;
+    top: calc(var(--sticky-top) + var(--space-4));
+    align-self: start;
+  }
+  .lp-settings__nav ul {
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+  }
+  .lp-settings__nav button {
+    width: 100%;
+    border-color: transparent;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--color-text-muted);
+    text-align: left;
+    white-space: normal;
+  }
+  .lp-settings__nav button:hover {
+    background: var(--color-panel);
+    color: var(--color-text);
+  }
+}
+.lp-settings__section {
+  container: setting / inline-size;
+  scroll-margin-top: calc(var(--sticky-top) + var(--space-4));
+}
+.lp-settings__section > .lp-help {
+  margin: 0 0 var(--space-2);
+}
+.lp-settings__section h2:focus {
+  outline: none;
+}
+.lp-help {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+/* one setting: name and help on the left, the controls on the right; stacked in a narrow card */
+.lp-setting {
+  display: grid;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-border);
+}
+.lp-settings .lp-setting h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.lp-setting__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.lp-setting__body > * {
+  max-width: 100%;
+  margin: 0;
+}
+.lp-setting__body > :is(.lp-banner, ul, form, details, fieldset) {
+  justify-self: stretch;
+}
+@container setting (width >= 40rem) {
+  .lp-setting {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    column-gap: var(--space-5);
+  }
+}
+.lp-disclosure summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  color: var(--color-accent-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lp-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-ok);
+  vertical-align: 0.1em;
+}
+.lp-dot[data-ok="false"] {
+  background: var(--kind-fehler-fg);
+}
+
+.lp-card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-1) var(--space-5) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.lp-card h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+.lp-card h3 {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-base);
+}
+.lp-segment {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.lp-segment label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  cursor: pointer;
+}
+.lp-segment label:has(:checked) {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+.lp-segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-segment label:has(input:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+/* on the filled choice an accent ring would vanish */
+.lp-segment label:has(input:checked:focus-visible) {
+  outline: 2px solid var(--color-on-accent);
+  outline-offset: -5px;
+}
+.lp-langs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0 var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+.lp-langs legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+.lp-langs label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  cursor: pointer;
+}
+.lp-backups {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+}
+.lp-backups li {
+  display: flex;
+  align-items: baseline;
+  color: var(--color-text-muted);
+}
+.lp-targets {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.lp-targets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lp-form.lp-targetform {
+  max-width: 40rem;
+}
+.lp-form > .lp-btn {
+  justify-self: start;
+}
+.lp-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 26rem;
+}
+
+/* ---------- login ---------- */
+.lp-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+.lp-login__card {
+  width: min(26rem, 100%);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.lp-login__card h1 {
+  margin: 0;
+}
+
+/* ---------- review cards ---------- */
+.lp-review__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.lp-review__filters > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+.lp-review__filters :is(select, input) {
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.lp-review__progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+}
+.lp-reviewcard {
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-left: 6px solid var(--kind-fg);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.lp-reviewcard__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--kind-fg);
+}
+.lp-reviewcard__prompt {
+  margin: var(--space-3) 0 var(--space-5);
+  font-size: var(--text-xl);
+  line-height: 1.35;
+}
+.lp-reviewcard__answer {
+  margin-bottom: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-border);
+}
+.lp-reviewcard__rate {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.lp-reviewcard__rate .lp-btn {
+  flex: 1 1 9rem;
+  justify-content: center;
+}
+.lp-reviewcard__rate [data-rating="gewusst"] {
+  border-color: var(--color-ok);
+  color: var(--color-ok);
+}
+.lp-reviewcard__rate [data-rating="unsicher"] {
+  border-color: var(--color-warn-fg);
+  color: var(--color-warn-fg);
+}
+.lp-reviewcard__rate [data-rating="nicht"] {
+  border-color: var(--kind-fehler-fg);
+  color: var(--kind-fehler-fg);
+}
+.lp-reviewcard__open {
+  display: inline-block;
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
+}
+.lp-reviewcard kbd {
+  margin-left: var(--space-1);
+  font-size: var(--text-xs);
+  opacity: 0.8;
+}
+
+/* ---------- Version und Updates (ADR 0011) ---------- */
+.lp-pill--accent {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+.lp-update {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  width: 100%;
+}
+.lp-update > * {
+  margin: 0;
+  max-width: 100%;
+}
+.lp-update > .lp-banner {
+  justify-self: stretch;
+}
+.lp-update__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-lg);
+}
+.lp-update__title .lp-help {
+  margin: 0;
+}
+.lp-update__notes {
+  justify-self: stretch;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+.lp-update__notes h4 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-md);
+}
+.lp-update__notes h4:first-child {
+  margin-top: 0;
+}
+.lp-update__notes ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.lp-update__bar {
+  justify-self: stretch;
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--color-accent);
+}
+.lp-update__cmd {
+  justify-self: stretch;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lp-update__code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  letter-spacing: 0.12em;
+  padding: var(--space-2) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+}
+.lp-update__steps {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+}
+.lp-update__status {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.lp-dot--update {
+  margin: 0 0 0 auto;
+  background: var(--color-accent);
+}

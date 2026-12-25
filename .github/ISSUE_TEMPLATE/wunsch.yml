@@ -1,0 +1,43 @@
+name: Idee oder Wunsch
+description: Etwas fehlt, ist umständlich oder könnte besser sein.
+title: "Wunsch: "
+labels: ["wunsch"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke! Dieses Issue sieht jeder, der das Repository lesen kann. Bitte keine Mitschriften (auch nicht als Screenshot) anhängen. Ein Beispiel mit Platzhaltertext reicht.
+  - type: textarea
+    id: situation
+    attributes:
+      label: Was wolltest du im Unterricht gerade tun?
+      placeholder: "Während der Dozent Code zeigt, will ich schnell …"
+    validations:
+      required: true
+  - type: textarea
+    id: heute
+    attributes:
+      label: Wie löst du es jetzt, oder warum geht es gar nicht?
+    validations:
+      required: true
+  - type: dropdown
+    id: haeufigkeit
+    attributes:
+      label: Wie oft kommt das vor?
+      options:
+        - mehrmals am Tag
+        - ein paarmal pro Woche
+        - selten
+    validations:
+      required: true
+  - type: textarea
+    id: idee
+    attributes:
+      label: Wie könnte es aussehen? (optional)
+  - type: checkboxes
+    id: datenschutz
+    attributes:
+      label: Datenschutz
+      options:
+        - label: Ich habe keine Mitschriften oder Daten anderer Personen angehängt.
+          required: true

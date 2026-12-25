@@ -1,0 +1,541 @@
+/* Modal dialogs: help, versions, image view, command palette. */
+
+.lp-dialog {
+  /* the width is set here, so the content can follow it (container queries below) */
+  container: dialog / inline-size;
+  width: min(40rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 3rem);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-overlay);
+}
+.lp-dialog::backdrop {
+  background: var(--color-scrim);
+}
+.lp-dialog--wide {
+  width: min(62rem, calc(100vw - 1.5rem));
+}
+.lp-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.lp-dialog__head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+/* keyboard shortcuts in the help dialog */
+.lp-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+.lp-keys :is(th, td) {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+.lp-keys th {
+  width: 1%;
+  white-space: nowrap;
+}
+/* a phone or a strongly zoomed window: each key above its description, the table never wider than the dialog */
+@container dialog (width < 26rem) {
+  .lp-keys tr {
+    display: grid;
+  }
+  .lp-keys th {
+    width: auto;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* versions: list on the left, preview on the right */
+.lp-versions {
+  display: grid;
+  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 18rem;
+}
+.lp-versions__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.lp-versions__list button {
+  display: grid;
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.lp-versions__list button span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.lp-versions__list button:is([aria-pressed="true"], :hover) {
+  background: var(--color-accent-soft);
+}
+.lp-versions__preview pre {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+}
+@media (max-width: 43.75rem) {
+  .lp-versions {
+    grid-template-columns: 1fr;
+  }
+  .lp-versions__list {
+    max-height: 30vh;
+  }
+}
+
+/* a screenshot at full size */
+.lp-lightbox {
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-align: center;
+}
+.lp-lightbox::backdrop {
+  background: rgb(0 0 0 / 0.8);
+}
+.lp-lightbox img {
+  display: block;
+  max-width: calc(96vw - 1.5rem);
+  max-height: calc(96dvh - 5.5rem);
+}
+.lp-lightbox .lp-marked {
+  margin: 0 auto var(--space-3);
+}
+.lp-lightbox__actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* markings over a picture: the drawing covers exactly the picture, at any size */
+.lp-marked {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.lp-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* "Markieren": the picture with the drawing tools, over the whole window */
+.lp-markdlg {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-scrim);
+  color: var(--color-text);
+}
+.lp-markdlg[open] {
+  display: flex;
+  flex-direction: column;
+}
+.lp-markdlg::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.lp-markdlg__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.lp-markdlg__tools {
+  display: contents;
+}
+.lp-markdlg__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lp-markdlg__group + .lp-markdlg__group {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--color-border);
+}
+.lp-markdlg__spacer {
+  flex: 1;
+}
+.lp-marktool,
+.lp-swatch {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.lp-marktool svg {
+  width: 20px;
+  height: 20px;
+}
+.lp-marktool:hover:not(:disabled),
+.lp-swatch:hover {
+  background: var(--color-panel);
+}
+.lp-marktool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lp-marktool[aria-pressed="true"],
+.lp-swatch[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+.lp-swatch span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25);
+}
+.lp-markdlg__stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  overflow: auto;
+}
+.lp-markdlg__canvas {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
+}
+.lp-markdlg__canvas img {
+  display: block;
+  max-width: min(100%, 1400px);
+  max-height: calc(100dvh - 9rem);
+}
+.lp-markdlg__canvas svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.lp-markdlg__canvas svg[data-tool="select"] {
+  cursor: default;
+}
+.lp-markdlg__text {
+  position: absolute;
+  min-width: 8em;
+  padding: 2px 4px;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 0.92);
+  font: 600 1rem / 1.2 var(--font); /* not below 16 px: iOS would zoom in on focus */
+}
+.lp-markdlg__status {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-3);
+  margin: 0;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+.lp-markdlg__status:empty {
+  display: none;
+}
+/* phone: one row of tools that scrolls sideways, so the picture keeps the screen; "Original" and "Fertig" stay
+   in view at its end (before 0.7.0-beta.2 they were scrolled out of reach at 390 px) */
+@media (max-width: 600px) {
+  .lp-markdlg__bar {
+    flex-wrap: nowrap;
+  }
+  .lp-markdlg__tools {
+    /* relative: the hidden group legends are positioned in here, else they widen the whole dialog sideways */
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: var(--space-2) var(--space-3);
+    overflow-x: auto;
+  }
+  .lp-markdlg__spacer {
+    display: none;
+  }
+  .lp-markdlg__stage {
+    padding: var(--space-2);
+  }
+}
+
+/* Ctrl+K: commands and quick search */
+.lp-palette {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10vh;
+  padding: 0;
+  overflow: hidden;
+}
+.lp-palette:not([open]) {
+  display: none;
+}
+.lp-palette__input {
+  padding: var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  font-size: var(--text-lg);
+  outline: none;
+}
+.lp-palette__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+/* :where keeps this at class level, so .lp-palette__hit below can change the direction */
+.lp-palette__list :where(li[role="option"]) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.lp-palette__list [aria-selected="true"] {
+  background: var(--color-accent-soft);
+}
+.lp-palette__hit {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lp-palette__snip {
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.lp-palette__group {
+  padding: var(--space-2) var(--space-3) 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.lp-palette__foot {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* buttons at the foot of a dialog, the main one last; a progress line takes the space on their left */
+.lp-dialog__actions {
+  /* stays in view when a long dialog scrolls on a small screen or at high zoom */
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
+  padding-bottom: var(--space-4);
+  background: var(--color-surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.lp-dialog__working {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+/* ---------- restore (four steps, ADR 0010) ---------- */
+.lp-restore h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xl);
+}
+.lp-restore h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-base);
+}
+.lp-restore__step {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.lp-restore__sources {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lp-snaps {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+.lp-snap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  justify-self: stretch;
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.lp-snap:has(:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.lp-snap:has(:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.lp-snap[data-broken] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.lp-snap__when {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lp-snap__kind {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+.lp-snap__flag {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+.lp-snap__flag[data-tone="warn"] {
+  color: var(--color-warn-fg);
+  font-weight: 600;
+}
+.lp-snap__flag[data-tone="error"] {
+  color: var(--kind-fehler-fg);
+  font-weight: 600;
+}
+.lp-restore__file {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  font-size: var(--text-md);
+}
+.lp-checks {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.lp-checks li::before {
+  content: "✓";
+  display: inline-block;
+  width: 1.5em;
+  color: var(--color-ok);
+  font-weight: 700;
+}
+.lp-checks li[data-ok="false"]::before {
+  content: "✗";
+  color: var(--kind-fehler-fg);
+}
+.lp-restore__facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+.lp-restore__facts dt {
+  color: var(--color-text-muted);
+}
+.lp-restore__facts dd {
+  margin: 0;
+}
+.lp-restore__promise {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.25em;
+}
+.lp-restore__pw {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 22rem;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+.lp-restore__pw input {
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+.lp-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  font-weight: 600;
+  cursor: pointer;
+}
+@container dialog (width < 26rem) {
+  .lp-restore__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-restore__facts dd + dt {
+    margin-top: var(--space-2);
+  }
+}

@@ -1,0 +1,362 @@
+// Signed release manifests (ADR 0009): version order, channels, signature and every rejection reason.
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  type Channel,
+  channelOf,
+  compareContents,
+  compareVersions,
+  keyId,
+  type Manifest,
+  parseSums,
+  type ReleaseKey,
+  verifyManifest,
+} from '../server/release.ts';
+// @ts-expect-error plain JS module of the release tools
+import { changelogSection, decryptKey, encryptKey, newKeyPair, signDetached } from '../tools/release/lib.mjs';
+
+const NOW = new Date('2026-12-17T12:00:00Z');
+const FAST = { N: 2 ** 10, r: 8, p: 1, maxmem: 32 * 1024 * 1024 }; // test-only scrypt cost
+
+function pair() {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x as string, 'base64url').toString('base64');
+  return { privateKey, key: { id: keyId(raw), role: 'release', publicKey: raw } as ReleaseKey };
+}
+
+function manifest(over: Partial<Manifest> = {}): Manifest {
+  return {
+    format: 1,
+    appId: 'APP',
+    channel: 'beta',
+    sequence: 3,
+    version: '0.7.0-beta.2',
+    commit: 'a'.repeat(40),
+    schema: 9,
+    migration: false,
+    released: '2026-12-17T10:00:00Z',
+    expires: '2027-03-17T10:00:00Z',
+    notes: '- Neu',
+    windows: { file: 'LernPilot-Setup-0.7.0-beta.2.exe', size: 1234, sha256: 'b'.repeat(64) },
+    ...over,
+  };
+}
+
+const opts = (keys: ReleaseKey[], channel: Channel = 'beta', lastSequence?: number) => ({
+  keys,
+  appId: 'APP',
+  channel,
+  lastSequence,
+  now: NOW,
+});
+
+function signed(m: Manifest, privateKey = pair().privateKey, id = 'x') {
+  const bytes = Buffer.from(`${JSON.stringify(m, null, 2)}\n`);
+  return { bytes, sig: JSON.stringify({ keyId: id, signature: sign(null, bytes, privateKey).toString('base64') }) };
+}
+
+describe('versions', () => {
+  it('orders per SemVer, a release above its pre-releases', () => {
+    const sorted = ['0.7.0', '0.7.0-beta.10', '0.6.0', '0.7.0-beta.2', '0.7.0-alpha', '1.0.0'].sort(compareVersions);
+    expect(sorted).toEqual(['0.6.0', '0.7.0-alpha', '0.7.0-beta.2', '0.7.0-beta.10', '0.7.0', '1.0.0']);
+    expect(compareVersions('0.7.0+build.5', '0.7.0')).toBe(0);
+  });
+  it('rejects malformed versions', () => {
+    for (const v of ['0.7', '07.0.0', '0.7.0-', 'v0.7.0']) expect(() => compareVersions(v, '0.7.0')).toThrow();
+  });
+  it('maps versions to channels; dev builds belong to none', () => {
+    expect(channelOf('0.7.0')).toBe('stable');
+    expect(channelOf('0.7.0-beta.3')).toBe('beta');
+    expect(channelOf('0.7.0-beta.0')).toBeNull();
+    expect(channelOf('0.7.0-dev.20261217')).toBeNull();
+    expect(channelOf('0.7.0-beta.3.1')).toBeNull();
+  });
+});
+
+describe('verifyManifest', () => {
+  const { privateKey, key } = pair();
+  const ok = () => signed(manifest(), privateKey, key.id);
+
+  it('accepts a correctly signed manifest', () => {
+    const { bytes, sig } = ok();
+    expect(verifyManifest(bytes, sig, opts([key], 'beta', 2)).version).toBe('0.7.0-beta.2');
+  });
+
+  it('rejects one changed byte', () => {
+    const { bytes, sig } = ok();
+    const changed = Buffer.from(bytes.toString().replace('"size": 1234', '"size": 1235'));
+    expect(() => verifyManifest(changed, sig, opts([key]))).toThrow(/Signatur ungültig/);
+  });
+
+  it('rejects a signature by another key under a known id', () => {
+    const { bytes, sig } = signed(manifest(), pair().privateKey, key.id);
+    expect(() => verifyManifest(bytes, sig, opts([key]))).toThrow(/Signatur ungültig/);
+  });
+
+  it('rejects unknown keys and keys whose id does not match', () => {
+    const { bytes, sig } = ok();
+    expect(() => verifyManifest(bytes, sig, opts([]))).toThrow(/Unbekannter/);
+    expect(() => verifyManifest(bytes, sig, opts([{ ...key, publicKey: pair().key.publicKey }]))).toThrow(
+      /passt nicht/,
+    );
+  });
+
+  it('accepts the emergency key next to the release key', () => {
+    const notfall = pair();
+    const { bytes, sig } = signed(manifest(), notfall.privateKey, notfall.key.id);
+    expect(verifyManifest(bytes, sig, opts([key, { ...notfall.key, role: 'notfall' }])).sequence).toBe(3);
+  });
+
+  const reject = (over: Partial<Manifest>, why: RegExp, channel: Channel = 'beta', last?: number) => {
+    const { bytes, sig } = signed(manifest(over), privateKey, key.id);
+    expect(() => verifyManifest(bytes, sig, opts([key], channel, last))).toThrow(why);
+  };
+  it('rejects wrong product, channel and version/channel mismatch', () => {
+    reject({ appId: 'OTHER' }, /anderen Produkt/);
+    reject({}, /Kanal beta statt stable/, 'stable');
+    reject({ version: '0.7.0' }, /passt nicht zum Kanal/);
+    reject({ version: '0.7.0-dev.1' }, /passt nicht zum Kanal/);
+  });
+  it('rejects stale, expired and future manifests', () => {
+    reject({ sequence: 2 }, /veraltet/, 'beta', 2);
+    reject({ released: '2026-09-01T00:00:00Z', expires: '2026-12-01T00:00:00Z' }, /abgelaufen/);
+    reject({ released: '2027-01-01T00:00:00Z', expires: '2027-02-01T00:00:00Z' }, /Zukunft/);
+  });
+  it('rejects broken package data', () => {
+    reject({ windows: { file: '..\\evil.exe', size: 1, sha256: 'b'.repeat(64) } }, /Windows-Paket/);
+    reject({ windows: { file: 'a.exe', size: 1, sha256: 'B'.repeat(64) } }, /Windows-Paket/);
+    reject({ docker: { image: 'ghcr.io/x/y', tag: '0.7.0-beta.1', digest: `sha256:${'c'.repeat(64)}` } }, /Docker/);
+    reject({ commit: 'abc' }, /Commit/);
+  });
+  it('rejects garbage signature files', () => {
+    const { bytes } = ok();
+    expect(() => verifyManifest(bytes, 'nope', opts([key]))).toThrow(/kein gültiges JSON/);
+    expect(() => verifyManifest(bytes, '{}', opts([key]))).toThrow(/unvollständig/);
+  });
+});
+
+describe('key files', () => {
+  it('round-trips with the passphrase and signs verifiably', () => {
+    const { privateKey, publicKey, id } = newKeyPair();
+    const file = encryptKey(privateKey, 'richtig-lange-passphrase', 'release', FAST);
+    expect(file.keyId).toBe(id);
+    expect(JSON.stringify(file)).not.toContain(
+      privateKey.export({ format: 'pem', type: 'pkcs8' }).toString().slice(30, 60),
+    );
+    const back = decryptKey(file, 'richtig-lange-passphrase');
+    const bytes = Buffer.from(`${JSON.stringify(manifest(), null, 2)}\n`);
+    const sig = signDetached(bytes, back, id);
+    expect(verifyManifest(bytes, sig, opts([{ id, role: 'release', publicKey }])).version).toBe('0.7.0-beta.2');
+  });
+  it('fails on a wrong passphrase, a changed byte or a swapped role', () => {
+    const file = encryptKey(newKeyPair().privateKey, 'richtig-lange-passphrase', 'release', FAST);
+    expect(() => decryptKey(file, 'falsch-lange-passphrase!')).toThrow(/Passphrase falsch/);
+    const data = Buffer.from(file.data, 'base64');
+    data[5] ^= 1;
+    expect(() => decryptKey({ ...file, data: data.toString('base64') }, 'richtig-lange-passphrase')).toThrow(
+      /Passphrase falsch/,
+    );
+    expect(() => decryptKey({ ...file, role: 'notfall' }, 'richtig-lange-passphrase')).toThrow(/Passphrase falsch/);
+  });
+  it('refuses short passphrases', () => {
+    expect(() => encryptKey(newKeyPair().privateKey, 'kurz', 'release', FAST)).toThrow(/zu kurz/);
+  });
+});
+
+describe('sums, contents, changelog', () => {
+  it('parses sha256sum output and rejects paths and duplicates', () => {
+    const h = 'd'.repeat(64);
+    expect(parseSums(`${h}  a.exe\n${h} *b.json\n`).get('b.json')).toBe(h);
+    expect(() => parseSums(`${h}  ../a.exe`)).toThrow();
+    expect(() => parseSums(`${h}  a.exe\n${h}  a.exe`)).toThrow(/Doppelt/);
+    expect(() => parseSums('zz  a.exe')).toThrow();
+  });
+  it('lists content differences, ignoring named files', () => {
+    const a = [
+      { path: 'app/x.js', size: 1, sha256: '1' },
+      { path: 'LernPilot.exe', size: 1, sha256: '2' },
+      { path: 'app/only-a.js', size: 1, sha256: '3' },
+    ];
+    const b = [
+      { path: 'app/x.js', size: 1, sha256: '9' },
+      { path: 'LernPilot.exe', size: 1, sha256: '8' },
+      { path: 'app/only-b.js', size: 1, sha256: '3' },
+    ];
+    expect(compareContents(a, b, ['LernPilot.exe'])).toEqual([
+      'nur in A: app/only-a.js',
+      'nur in B: app/only-b.js',
+      'verschieden: app/x.js',
+    ]);
+  });
+  it('cuts one version out of the changelog', () => {
+    const text = '# Änderungen\n\n## [0.7.0-beta.2] – 2026-12-17\n\n- Neu\n- Besser\n\n## [0.7.0-beta.1]\n\n- Alt\n';
+    expect(changelogSection(text, '0.7.0-beta.2')).toBe('- Neu\n- Besser');
+    expect(changelogSection(text, '0.9.0')).toBe('');
+  });
+});
+
+// ---- approval and check of a whole release folder (tools/release/freigeben.mjs, pruefen.mjs) ----
+import { mkdtempSync, readFileSync as readFile, writeFileSync as write } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+// @ts-expect-error plain JS module of the release tools
+import { prepareRelease } from '../tools/release/freigeben.mjs';
+// @ts-expect-error plain JS module of the release tools
+import { sha256File, sumsFor } from '../tools/release/lib.mjs';
+// @ts-expect-error plain JS module of the release tools
+import { checkRelease } from '../tools/release/pruefen.mjs';
+
+describe('release folder', () => {
+  const COMMIT = 'c'.repeat(40);
+  const setupName = 'LernPilot-Setup-0.7.0-beta.2.exe';
+  const k = newKeyPair();
+  const keyFile = encryptKey(k.privateKey, 'richtig-lange-passphrase', 'release', FAST);
+  const product = {
+    appId: 'APP',
+    release: { image: 'OFFEN', keys: [{ id: k.id, role: 'release', publicKey: k.publicKey }] },
+  };
+  const changelog = '## [0.7.0-beta.2]\n\n- Neu\n';
+
+  function folder(version = '0.7.0-beta.2', schema = 9) {
+    const dir = mkdtempSync(join(tmpdir(), 'lp-release-'));
+    const setup = `LernPilot-Setup-${version}.exe`;
+    write(join(dir, setup), `setup ${version}`);
+    write(
+      join(dir, 'release-info.json'),
+      JSON.stringify({ version, appId: 'APP', commit: COMMIT, schema, setup, setupSize: `setup ${version}`.length }),
+    );
+    write(join(dir, 'inhalt.json'), JSON.stringify([{ path: 'app/a.js', size: 1, sha256: '1' }]));
+    write(join(dir, `lernpilot-${version}-arm64.tar`), 'image');
+    write(join(dir, `lernpilot-${version}-docker-quellen.tar`), 'quellen');
+    write(join(dir, `lernpilot-${version}-mpl-quellen.tar`), 'mpl');
+    write(
+      join(dir, 'SHA256SUMS'),
+      sumsFor(dir, [
+        setup,
+        'release-info.json',
+        'inhalt.json',
+        `lernpilot-${version}-arm64.tar`,
+        `lernpilot-${version}-docker-quellen.tar`,
+        `lernpilot-${version}-mpl-quellen.tar`,
+      ]),
+    );
+    write(
+      join(dir, 'ergebnis.txt'),
+      `10:00:00 PAKET ${setup} SHA256 ${sha256File(join(dir, setup))}\n10:05:00 FERTIG, Fehler: 0\n`,
+    );
+    return dir;
+  }
+  const base = (dir: string, over = {}) => ({
+    version: '0.7.0-beta.2',
+    dir,
+    product,
+    keyFile,
+    privateKey: k.privateKey,
+    tagCommit: COMMIT,
+    sandboxLog: join(dir, 'ergebnis.txt'),
+    changelog,
+    sequence: 1,
+    migration: false,
+    now: NOW,
+    ...over,
+  });
+
+  it('approves, and the check accepts exactly what was approved', () => {
+    const dir = folder();
+    const { manifest: m } = prepareRelease(base(dir));
+    expect(m.windows.file).toBe(setupName);
+    expect(m.notes).toBe('- Neu');
+    expect(checkRelease(dir, product, NOW).sequence).toBe(1);
+    expect(readFile(join(dir, 'SHA256SUMS'), 'utf8')).toContain('lernpilot-0.7.0-beta.2-arm64.tar');
+    write(join(dir, 'lernpilot-0.7.0-beta.2-arm64.tar'), 'anderes image');
+    expect(() => checkRelease(dir, product, NOW)).toThrow(/arm64.tar: Prüfsumme falsch/);
+  });
+
+  it('refuses before signing when something does not fit', () => {
+    const cases: [object, RegExp, ((d: string) => void)?][] = [
+      [{ tagCommit: 'd'.repeat(40) }, /Tag/],
+      [{ changelog: '## [0.6.0]\n- x' }, /CHANGELOG/],
+      [
+        {},
+        /Sandbox-Ergebnis gehört nicht/,
+        (d) => write(join(d, 'ergebnis.txt'), 'PAKET x SHA256 y\nFERTIG, Fehler: 0'),
+      ],
+      [
+        {},
+        /nicht fehlerfrei/,
+        (d) =>
+          write(
+            join(d, 'ergebnis.txt'),
+            `${readFile(join(d, 'ergebnis.txt'), 'utf8').replace('Fehler: 0', 'Fehler: 2')}`,
+          ),
+      ],
+      [{}, /Prüfsumme stimmt nicht/, (d) => write(join(d, 'inhalt.json'), '[]')],
+      [{}, /arm64.tar: Prüfsumme stimmt nicht/, (d) => write(join(d, 'lernpilot-0.7.0-beta.2-arm64.tar'), 'x')],
+      [
+        {},
+        /Docker-Abbild ohne lernpilot-0.7.0-beta.2-docker-quellen.tar/,
+        (d) =>
+          write(
+            join(d, 'SHA256SUMS'),
+            sumsFor(d, [
+              setupName,
+              'release-info.json',
+              'inhalt.json',
+              'lernpilot-0.7.0-beta.2-arm64.tar',
+              'lernpilot-0.7.0-beta.2-mpl-quellen.tar',
+            ]),
+          ),
+      ],
+      [
+        {},
+        /lernpilot-0.7.0-beta.2-mpl-quellen.tar fehlt/,
+        (d) =>
+          write(
+            join(d, 'SHA256SUMS'),
+            sumsFor(d, [
+              setupName,
+              'release-info.json',
+              'inhalt.json',
+              'lernpilot-0.7.0-beta.2-arm64.tar',
+              'lernpilot-0.7.0-beta.2-docker-quellen.tar',
+            ]),
+          ),
+      ],
+      [{ compareWith: [{ path: 'app/a.js', size: 1, sha256: '2' }] }, /verschieden: app\/a.js/],
+      [{ keyFile: { ...keyFile, keyId: 'ffffffffffffffff' } }, /nicht in product.json/],
+      [{ sequence: undefined }, /--sequenz/],
+      [{ dockerDigest: `sha256:${'e'.repeat(64)}` }, /release.image ist noch OFFEN/],
+      [{ version: '0.7.0-dev.1' }, /keinem Kanal/],
+    ];
+    for (const [over, why, prep] of cases) {
+      const dir = folder();
+      prep?.(dir);
+      expect(() => prepareRelease(base(dir, over)), String(why)).toThrow(why);
+      expect(() => readFile(join(dir, 'manifest-beta.json')), String(why)).toThrow();
+    }
+  });
+
+  it('continues from the previous release: next sequence, migration from the schema, newer version only', () => {
+    const first = folder('0.7.0-beta.2', 9);
+    prepareRelease(base(first));
+    const previous = {
+      bytes: readFile(join(first, 'manifest-beta.json')),
+      sig: readFile(join(first, 'manifest-beta.json.sig'), 'utf8'),
+    };
+    const next = folder('0.7.0-beta.3', 10);
+    const { manifest: m } = prepareRelease(
+      base(next, {
+        version: '0.7.0-beta.3',
+        previous,
+        sequence: undefined,
+        migration: undefined,
+        changelog: '## [0.7.0-beta.3]\n- b',
+      }),
+    );
+    expect([m.sequence, m.migration]).toEqual([2, true]);
+    const older = folder('0.7.0-beta.1', 9);
+    expect(() =>
+      prepareRelease(base(older, { version: '0.7.0-beta.1', previous, changelog: '## [0.7.0-beta.1]\n- a' })),
+    ).toThrow(/nicht neuer/);
+  });
+});

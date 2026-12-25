@@ -1,0 +1,253 @@
+/* The app frame: left sidebar with the week, top bar on narrow screens, the main area. */
+
+.lp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+}
+.lp.has-side:not(.is-narrow) {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+}
+
+.lp-top {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--top-h);
+  padding: env(safe-area-inset-top) var(--space-2) 0;
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-border);
+}
+.lp-top__brand {
+  flex: 1;
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+  padding: 0 var(--space-2);
+}
+
+.lp-main {
+  /* sticky parts of a page (editor toolbar, rail) stop below the top bar when it is shown */
+  --sticky-top: 0px;
+  min-width: 0;
+  grid-row: 1 / -1;
+  outline: none;
+}
+.lp-top ~ .lp-main {
+  --sticky-top: var(--top-h);
+  grid-row: auto;
+}
+.lp-main > .lp-banner {
+  margin: var(--space-3);
+}
+
+.lp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--color-scrim);
+}
+
+/* ---------- sidebar ---------- */
+.lp-side {
+  grid-row: 1 / -1;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+}
+.is-narrow .lp-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 60;
+  height: auto;
+  width: min(20rem, 88vw);
+  padding-top: calc(var(--space-3) + env(safe-area-inset-top));
+  box-shadow: var(--shadow-overlay);
+}
+.lp-side__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.lp-brand img {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.lp-searchbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  cursor: pointer;
+  text-align: left;
+}
+.lp-searchbox span {
+  flex: 1;
+}
+
+/* the week in the sidebar */
+.lp-week__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp-week__title {
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.lp-week__title span {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  margin-left: var(--space-1);
+}
+.lp-week__days {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.lp-wday {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.lp-wday:hover {
+  background: var(--color-surface);
+}
+.lp-wday[aria-current="page"] {
+  background: var(--color-surface);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.lp-wday__date {
+  display: grid;
+  flex: none;
+  width: 1.75rem;
+  text-align: center;
+  line-height: 1.1;
+}
+.lp-wday__wd {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.lp-wday__num {
+  font-weight: 600;
+}
+.lp-wday.is-today .lp-wday__num {
+  color: var(--color-accent);
+}
+.lp-wday__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  font-size: var(--text-md);
+  line-height: 1.35;
+}
+.lp-wday__title {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.lp-wday__title.is-muted,
+.lp-wday__holiday {
+  color: var(--color-text-muted);
+}
+.lp-jump {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+.lp-jump input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.lp-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.lp-nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: var(--text-md);
+}
+.lp-nav a:hover,
+.lp-nav a[aria-current="page"] {
+  background: var(--color-surface);
+}
+.lp-nav a[aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.lp-nav svg {
+  color: var(--color-text-muted);
+}
+.lp-side__help {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}

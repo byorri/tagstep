@@ -1,0 +1,50 @@
+# Tagstep selbst gehostet (Docker Compose). Anleitung: INSTALLATION-DOCKER.md
+#
+#   docker compose up -d          starten (oder aktualisieren, nachdem LERNPILOT_IMAGE geändert wurde)
+#   docker compose logs lernpilot Protokoll; dort steht beim ersten Start der Einrichtungscode
+#   docker compose down           beenden (die Daten bleiben im Volume)
+#
+# Einstellungen stehen unten oder in einer Datei .env neben dieser Datei (Vorlage: env.example).
+# "lernpilot" ist der frühere Name von Tagstep. Projekt, Dienst und Volume behalten ihn, damit ein Update die Daten findet.
+name: lernpilot
+
+services:
+  lernpilot:
+    # lernpilot:beta ist die zuletzt mit "docker load" geladene Beta; eine feste Version: lernpilot:0.7.0-beta.4
+    image: ${LERNPILOT_IMAGE:-lernpilot:beta}
+    # das Image kommt aus der geladenen Datei, nicht aus dem Internet (sonst fragt Docker nach einer Anmeldung)
+    pull_policy: never
+    container_name: lernpilot
+    restart: unless-stopped
+    init: true
+    ports:
+      # Standard: nur von diesem Rechner aus (für einen Reverse-Proxy oder Tailscale auf dem Rechner).
+      # Für den Zugriff aus dem Heimnetz LERNPILOT_BIND=0.0.0.0 setzen und den Hostnamen unten erlauben.
+      - "${LERNPILOT_BIND:-127.0.0.1}:${LERNPILOT_PUBLISH_PORT:-8430}:8080"
+    environment:
+      # Namen oder IP-Adressen, unter denen Tagstep aufgerufen wird (außer localhost und *.ts.net), mit Komma
+      LERNPILOT_ALLOWED_HOSTS: ${LERNPILOT_ALLOWED_HOSTS:-}
+      # zusätzliche Sicherungsziele im Container, mit ; getrennt; jedes Ziel unten unter volumes einbinden
+      LERNPILOT_BACKUP_TARGETS: ${LERNPILOT_BACKUP_TARGETS:-}
+      # bestimmt, welcher Tag "heute" ist
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      # Datenbank, Bilder, Sicherungen. Muss auf einer lokalen Festplatte liegen, nicht auf einer Netzfreigabe.
+      - lernpilot-data:/data
+      # Beispiel für ein zusätzliches Sicherungsziel (darf auf einem NAS liegen):
+      # - /mnt/nas/lernpilot-sicherung:/sicherung
+    # nur der Datenordner ist beschreibbar, keine Linux-Sonderrechte
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # beim Beenden schreibt Tagstep noch eine Sicherung (bis zu 20 s für zusätzliche Ziele)
+    stop_grace_period: 40s
+    # läuft als Benutzer 1000; für einen Ordner statt des Volumes ggf. passend setzen, z. B. "99:100" (Unraid)
+    # user: "1000:1000"
+
+volumes:
+  lernpilot-data:

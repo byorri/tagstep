@@ -1,0 +1,253 @@
+/* The print view (PrintView.tsx) and read-only documents (DocView.tsx): on screen and on A4 paper. */
+
+/* ---------- read-only document ---------- */
+.lp-doc,
+.lp-print__day {
+  line-height: 1.55;
+}
+.lp-print__day :is(h2, h3, h4, h5) {
+  margin: 1.2em 0 0.4em;
+  line-height: 1.25;
+}
+.lp-print__day p {
+  margin: 0.35em 0;
+}
+.lp-doc__empty {
+  min-height: 0.6em;
+}
+.lp-doc__nested {
+  margin-left: 1.5em;
+}
+.lp-doc__checklist {
+  list-style: none;
+  padding-left: 0.4em;
+}
+:is(.lp-print__day, .lp-doc) code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0 0.2em;
+  border-radius: var(--radius-sm);
+  background: var(--color-code-bg);
+}
+.lp-doc__code {
+  margin: 0.6em 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  /* long lines wrap on paper instead of being cut off at the page edge */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lp-doc__code code {
+  padding: 0;
+  background: none;
+}
+.lp-doc__preview {
+  margin: 0.75rem 0;
+  break-inside: avoid;
+}
+.lp-doc__preview iframe {
+  display: block;
+  width: 100%;
+  height: var(--lp-preview-height, 320px);
+  border: 1px solid var(--color-border);
+  background: var(--preview-canvas);
+}
+.lp-doc__preview figcaption {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.lp-doc__figure {
+  margin: 0.8em 0;
+}
+/* columns as written, also on paper; one below the other on a small screen */
+.lp-doc__columns {
+  display: grid;
+  grid-template-columns: var(--lp-columns, 1fr 1fr);
+  gap: 2em;
+  margin: 0.6em 0;
+}
+.lp-doc__column {
+  min-width: 0;
+}
+@media screen and (max-width: 40rem) {
+  .lp-doc__columns {
+    grid-template-columns: 1fr;
+  }
+}
+.lp-doc__figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.lp-doc__figure figcaption {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.lp-doc__table {
+  margin: 0.6em 0;
+  border-collapse: collapse;
+}
+.lp-doc__table td {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+}
+.lp-doc__table tr:first-child td {
+  font-weight: 600;
+  background: var(--color-panel);
+}
+.lp-doc__callout {
+  margin: 0.6em 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--kind-fg);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--kind-bg);
+}
+.lp-doc__callout[data-kind="korrektur"] {
+  border: 2px dashed var(--kind-fg);
+  border-radius: var(--radius);
+}
+.lp-doc__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--kind-fg);
+}
+.lp-doc__source {
+  font-weight: 400;
+}
+
+/* ---------- print view on screen ---------- */
+.lp-print {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-6);
+}
+.lp-print__bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+.lp-print__bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lp-print__bar label {
+  color: var(--color-text-muted);
+}
+.lp-print__bar input {
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.lp-print__spacer {
+  flex: 1;
+}
+.lp-print__head {
+  margin: var(--space-6) 0 var(--space-4);
+}
+.lp-print__head p {
+  margin: 0;
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+.lp-print__head h1 {
+  margin: var(--space-1) 0 0;
+}
+.lp-print__day {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--color-border);
+}
+.lp-print__day > h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.lp-print__meta {
+  color: var(--color-text-muted);
+}
+
+/* ---------- on paper ---------- */
+@page {
+  size: A4;
+  margin: 16mm 16mm 18mm;
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-size: 9pt;
+    color: #566270;
+  }
+}
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+  .lp-print {
+    max-width: none;
+    padding: 0;
+    font-size: 10.5pt;
+  }
+  .lp-print__bar {
+    display: none;
+  }
+  .lp-print__head {
+    margin-top: 0;
+  }
+  /* every day starts on a new sheet, the first one under the title */
+  .lp-print__day {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    break-before: page;
+  }
+  .lp-print__head + .lp-print__day {
+    break-before: auto;
+  }
+  .lp-print__day :is(h1, h2, h3, h4, h5, .lp-doc__label) {
+    break-after: avoid;
+  }
+  .lp-doc__figure,
+  .lp-doc__callout,
+  .lp-doc__table tr,
+  .lp-print__day li {
+    break-inside: avoid;
+  }
+  .lp-doc__figure img {
+    max-height: 200mm;
+    width: auto;
+  }
+  .lp-doc__code {
+    font-size: 8.5pt;
+  }
+  /* tinted boxes and code backgrounds carry meaning, so they are printed */
+  .lp-doc__callout,
+  .lp-doc__code,
+  .lp-doc__table td,
+  :is(.lp-print__day, .lp-doc) code {
+    print-color-adjust: exact;
+  }
+  .lp-print a {
+    color: inherit;
+  }
+}

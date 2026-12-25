@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+data-*/
+import/
+test-results/
+*.log
+.lernpilot-installed
+.lernpilot-production
+start-fehler.txt
+/release/
+# source cache of the builds, next to the release folder (tools/package/build.mjs, docker.mjs)
+/quellen-cache/

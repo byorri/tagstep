@@ -1,0 +1,153 @@
+/*
+ * Design tokens. Every colour, size and distance used by the components comes from here.
+ * Colours switch with [data-theme] on <html> (set by App.tsx); sizes switch with the input device.
+ */
+:root {
+  /* surfaces, from back to front */
+  --color-bg: #f3f5f7;
+  --color-panel: #eaeef1;
+  --color-surface: #ffffff;
+  --color-code-bg: #f0f3f6;
+  /* code in the playground's editor, close to the colours of the code blocks (Shiki, GitHub themes) */
+  /* the page a preview shows: white like a browser page, in the dark scheme too (ADR 0006) */
+  --preview-canvas: #ffffff;
+  --syntax-keyword: #c11f2b;
+  --syntax-string: #0a3069;
+  --syntax-number: #0550ae;
+  --syntax-comment: #57606a;
+  --syntax-tag: #116329;
+  --syntax-attr: #0550ae;
+  --syntax-function: #6f42c1;
+  --syntax-definition: #8a3a00;
+  --syntax-invalid: #c11f2b;
+  --color-border: #d6dce2;
+  --color-scrollbar: #b4bec8;
+
+  --color-text: #18212b;
+  --color-text-muted: #566270;
+
+  --color-accent: #0a6b73;
+  --color-accent-soft: #e1efef;
+  --color-on-accent: #ffffff;
+  --color-accent-text: #0a5960;
+
+  --color-ok: #1d6b3a;
+  --color-warn-bg: #fff1d6;
+  --color-warn-fg: #7a4300;
+  --color-scrim: rgb(10 15 20 / 0.45);
+  --shadow-raised: 0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-overlay: 0 0 40px rgb(0 0 0 / 0.25);
+
+  /* one pair per kind of marked block; data-kind picks the pair (see base.css) */
+  --kind-frage-bg: #fff1d6;
+  --kind-frage-fg: #7a4300;
+  --kind-merksatz-bg: #e1efef;
+  --kind-merksatz-fg: #0a5960;
+  --kind-fehler-bg: #fbe7e5;
+  --kind-fehler-fg: #9a2a1e;
+  --kind-tipp-bg: #ecebfa;
+  --kind-tipp-fg: #4b3fa0;
+  --kind-erklaerung-bg: #eef1f4;
+  --kind-erklaerung-fg: #3d4955;
+
+  /* type: Atkinson Hyperlegible, chosen for legibility; rem keeps the browser's font size setting */
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, Consolas, monospace;
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.875rem; /* 14 */
+  --text-base: 1rem; /* 16 */
+  --text-lg: 1.125rem; /* 18 */
+  --text-xl: 1.375rem; /* 22 */
+  --text-2xl: 1.75rem; /* 28 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* height of clickable things: comfortable for a mouse, 48 px for fingers (below) */
+  --control-h: 2.5rem;
+  --control-h-sm: 2rem;
+
+  --side-w: 15.5rem;
+  --rail-w: 16.5rem;
+  --top-h: 3.25rem;
+  /* the writing column: wide enough for code, short enough to read */
+  --day-max: 56rem;
+  --page-max: 56rem;
+  --page-max-wide: 75rem;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --color-bg: #12171d;
+  --color-panel: #161c23;
+  --color-surface: #1a2028;
+  --color-code-bg: #0f1419;
+  --syntax-keyword: #ff7b72;
+  --syntax-string: #a5d6ff;
+  --syntax-number: #79c0ff;
+  --syntax-comment: #9aa4ae;
+  --syntax-tag: #7ee787;
+  --syntax-attr: #79c0ff;
+  --syntax-function: #d2a8ff;
+  --syntax-definition: #ffa657;
+  --syntax-invalid: #ff7b72;
+  --color-border: #2c3540;
+  --color-scrollbar: #3d4854;
+
+  --color-text: #e4e9ef;
+  --color-text-muted: #9da9b6;
+
+  --color-accent: #5cc3c9;
+  --color-accent-soft: #173a3d;
+  --color-on-accent: #0d1a1c;
+  --color-accent-text: #8fdce0;
+
+  --color-ok: #7ed79c;
+  --color-warn-bg: #3a2a0e;
+  --color-warn-fg: #f5c76b;
+  --color-scrim: rgb(0 0 0 / 0.55);
+  --shadow-raised: 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-overlay: 0 0 40px rgb(0 0 0 / 0.5);
+
+  --kind-frage-bg: #3a2a0e;
+  --kind-frage-fg: #f5c76b;
+  --kind-merksatz-bg: #143235;
+  --kind-merksatz-fg: #8fdce0;
+  --kind-fehler-bg: #3b1c1a;
+  --kind-fehler-fg: #f4a59c;
+  --kind-tipp-bg: #262347;
+  --kind-tipp-fg: #c3bcf7;
+  --kind-erklaerung-bg: #202833;
+  --kind-erklaerung-fg: #c4ceda;
+
+  color-scheme: dark;
+}
+
+/* width of the writing column, chosen per device in the settings (lib/theme.ts) */
+[data-width="breit"] {
+  --day-max: 80rem;
+}
+[data-width="voll"] {
+  --day-max: 1fr;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 3rem;
+    --control-h-sm: 3rem;
+    --top-h: 3.5rem;
+  }
+}

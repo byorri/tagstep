@@ -1,0 +1,4 @@
+Dieses Abbild wurde nicht mit tools/package/docker.mjs gebaut und ist nur für den Eigengebrauch.
+Weitergeben nur Abbilder aus tools/package/docker.mjs: Nur dort liegen Lizenztexte und Quellcode-Archiv der Pakete bei.
+Die Pakete des Alpine-Basis-Abbilds stehen in /lib/apk/db/installed (Name, Version, Lizenz, aports-Commit).
+Ihr Quellcode: https://gitlab.alpinelinux.org/alpine/aports zum jeweiligen Commit und https://distfiles.alpinelinux.org/

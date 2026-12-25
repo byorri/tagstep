@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorschau</title>
+<script>
+// The playground's frame for code with JavaScript (ADR 0006). The app embeds it sandboxed without
+// allow-same-origin, the server sends it with its own CSP (no network). It takes one document from the
+// window that embeds it and writes it; any other message is ignored. Before that it says whether this browser
+// enforces the policy below, and on request it keeps itself busy for a moment: the app measures whether that blocks
+// the app too (one process for both), and then runs no JavaScript.
+if (window.parent !== window) {
+  // Trusted Types (the CSP requires them, ADR 0006): every HTML string and srcdoc of the user's code goes through the
+  // default policy below. A nested frame with srcdoc would be a page of its own whose WebRTC no script here can take
+  // away, so srcdoc stays empty; document.write takes text only (with "<" it could put "srcdoc" together from
+  // pieces); HTML that names srcdoc is refused. The app's document is written through a second policy that only
+  // this script holds. The user's code runs in this realm later: everything the policy uses is taken now (it could
+  // replace String or RegExp methods), and the default policy itself is hidden (it could mint TrustedHTML with it).
+  const uncurry = (f) => Function.prototype.call.bind(f);
+  const indexOf = uncurry(String.prototype.indexOf);
+  const lower = uncurry(String.prototype.toLowerCase);
+  const Refused = TypeError;
+  const up = window.parent;
+  const warn = (text) => up.postMessage({ lp: 1, kind: 'log', level: 'warn', text }, '*');
+  const names = (value) => typeof value === 'string' && indexOf(lower(value), 'srcdoc') !== -1;
+  const tt = window.trustedTypes;
+  let boot = null;
+  // true only during the self-test below: it sets a srcdoc of its own, which is not the user's code to warn about
+  let isProbing = false;
+  if (tt && typeof tt.createPolicy === 'function') {
+    boot = tt.createPolicy('lp-boot', { createHTML: (html) => html });
+    tt.createPolicy('default', {
+      createHTML(html, _type, sink) {
+        if (names(sink)) {
+          if (!isProbing) warn('srcdoc wird nicht angezeigt: Die Spielwiese bettet keine Seiten ein.');
+          return '';
+        }
+        if (typeof sink === 'string' && indexOf(sink, 'Document write') === 0 && indexOf(html, '<') !== -1)
+          throw new Refused('document.write nimmt in der Spielwiese nur Text ohne Tags. Für HTML: innerHTML oder append.');
+        if (names(html)) throw new Refused('srcdoc ist in der Spielwiese gesperrt: Sie bettet keine Seiten ein.');
+        return html;
+      },
+      createScript: (code) => code,
+      createScriptURL: (url) => url,
+    });
+    Object.defineProperty(Object.getPrototypeOf(tt), 'defaultPolicy', { get: () => null, configurable: false });
+  }
+  // enforced only if a plain string to srcdoc went through the policy (a browser without Trusted Types keeps it)
+  let guarded = false;
+  try {
+    const probe = document.createElement('iframe');
+    isProbing = true;
+    probe.srcdoc = 'x';
+    guarded = boot !== null && probe.srcdoc === '';
+  } catch (err) {
+    // the CSP demands Trusted Types, but there is no policy: not usable either
+    if (!(err instanceof TypeError)) throw err;
+  } finally {
+    isProbing = false;
+  }
+  // the app's check whether this frame has a process of its own: busy for 500 ms on request
+  let busyLeft = 2;
+  const take = (e) => {
+    if (e.source !== up) return;
+    if (e.data?.lp === 1 && e.data.kind === 'busy' && busyLeft > 0) {
+      busyLeft--;
+      const start = performance.now();
+      while (performance.now() < start + 500);
+      up.postMessage({ lp: 1, kind: 'idle' }, '*');
+      return;
+    }
+    if (typeof e.data !== 'string' || !guarded) return;
+    window.removeEventListener('message', take);
+    document.open();
+    document.write(boot.createHTML(e.data));
+    document.close();
+  };
+  window.addEventListener('message', take);
+  up.postMessage({ lp: 1, kind: 'ready', guarded }, '*');
+}
+</script>
+</head>
+<body></body>
+</html>

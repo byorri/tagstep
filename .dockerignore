@@ -1,0 +1,15 @@
+# Only what the image needs goes into the build context (no data, notes, docs, tests or personal files).
+*
+!package.json
+!package-lock.json
+!product.json
+!LICENSE
+!vite.config.ts
+!server/
+!shared/
+!web/
+!scripts/restore.ts
+!scripts/healthcheck.mjs
+!tools/licenses.ts
+!tools/package/node-v24.22.3-LICENSE.txt
+!tools/package/docker-basis/

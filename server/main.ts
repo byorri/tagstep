@@ -1,0 +1,163 @@
+import { accessSync, constants, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { APP_NAME } from '../shared/product.ts';
+import { buildApp, VERSION } from './app.ts';
+import { hasPassword } from './auth.ts';
+import { runBackups } from './backup.ts';
+import { type Config, defaultHome, loadConfig, refuseProductionPort } from './config.ts';
+import { openDb, pruneRevisions } from './db.ts';
+import { acquireLock, inside, redirectedHome, releaseLock } from './instance.ts';
+import { choosePort } from './port.ts';
+import { newSetupCode } from './setupCode.ts';
+import { ROOT } from './version.ts';
+
+// set by the Windows starter (ADR 0007); taken out of the environment so nothing passes it on
+const controlToken = process.env.LERNPILOT_CONTROL;
+delete process.env.LERNPILOT_CONTROL;
+const fromStarter = !!controlToken;
+const deployment = process.env.LERNPILOT_DEPLOYMENT;
+const restoreHint =
+  deployment === 'windows'
+    ? `Wiederherstellen über das ${APP_NAME}-Symbol im Infobereich: „Sicherung wiederherstellen …“.`
+    : deployment === 'docker'
+      ? 'Wiederherstellen: siehe Anleitung zur Docker-Installation, Abschnitt Wiederherstellen.'
+      : 'Wiederherstellen mit npm run restore (siehe Anleitung).';
+
+/** start-lernpilot.cmd shows this file when the server does not start; the autostart window is minimised */
+const START_ERROR = join(ROOT, 'start-fehler.txt');
+
+let home = '';
+function fail(message: string): never {
+  if (home) releaseLock(home);
+  const text = `${APP_NAME} ${VERSION} startet nicht (${new Date().toLocaleString('de-DE')}).\r\n\r\n${message}\r\n`;
+  console.error(text);
+  // in a container the log is the place (docker logs), and the program folder is read-only there
+  if (deployment === 'docker') process.exit(1);
+  try {
+    writeFileSync(START_ERROR, text);
+  } catch (e) {
+    console.error('Die Fehlermeldung ließ sich nicht speichern:', (e as Error).message);
+  }
+  process.exit(1);
+}
+
+let cfg: Config;
+try {
+  // every check runs before the database is opened, so a development copy never touches real data
+  const dataHome = defaultHome();
+  // throwaway folders of tests and probes below %TEMP% may stay where the app puts them
+  const redirected = inside(tmpdir(), dataHome) ? null : redirectedHome(dataHome);
+  if (redirected)
+    fail(
+      `Dieses Programm wurde aus einer App heraus gestartet, die Windows-Datenordner umleitet (zum Beispiel die Claude- oder Codex-App). Die Daten würden in ${redirected} statt in ${dataHome} landen, und der Server würde mit der App enden.\r\nBitte über die Verknüpfung LernPilot-Server im Autostart-Ordner oder über start-lernpilot.cmd im Explorer starten.`,
+    );
+  cfg = loadConfig(dataHome);
+  refuseProductionPort(cfg.port);
+  try {
+    accessSync(cfg.home, constants.W_OK);
+  } catch {
+    fail(
+      `In den Datenordner ${cfg.home} darf dieses Programm nicht schreiben (Benutzer ${process.getuid?.() ?? 'unbekannt'}).${deployment === 'docker' ? ' Bitte den Besitzer des Volumes oder die Einstellung user: in docker-compose.yml prüfen.' : ''}`,
+    );
+  }
+} catch (e) {
+  fail((e as Error).message);
+}
+// taken before the database is opened: of two servers starting at once on the same data only one goes on
+const other = await acquireLock(cfg.home).catch((e: Error) =>
+  fail(`Die Sperre auf ${cfg.home} ließ sich nicht nehmen: ${e.message}`),
+);
+if (other)
+  fail(
+    `${APP_NAME} läuft schon mit diesem Datenordner (Prozess ${other > 0 ? other : 'unbekannt'}): ${cfg.home}\r\nEinfach ${APP_NAME} im Browser öffnen. Ein zweiter Server auf denselben Daten wird nicht gestartet.`,
+  );
+home = cfg.home; // from here on, fail() gives the lock back
+let db: ReturnType<typeof openDb>;
+try {
+  db = openDb(join(cfg.home, 'lernpilot.db'), { appVersion: VERSION });
+} catch (e) {
+  fail(
+    `Die Datenbank ${join(cfg.home, 'lernpilot.db')} lässt sich nicht öffnen: ${(e as Error).message}\r\nNichts löschen. Eine Sicherung liegt in ${join(cfg.home, 'backups')}. ${restoreHint}`,
+  );
+}
+// installed app: the stored port, or another free one if a foreign program took it (we hold the data lock)
+if (process.env.LERNPILOT_PORT === 'auto')
+  cfg.port = await choosePort(cfg.home, cfg.port).catch((e: Error) => {
+    db.close();
+    return fail(e.message);
+  });
+// a server nobody reaches at localhost (Docker) is set up from another device with a code from its log
+const setupCode = !hasPassword(db) && deployment === 'docker' ? newSetupCode(cfg.home) : undefined;
+let stop: () => Promise<void> = async () => {};
+const app = await buildApp(db, cfg, {
+  logger: false,
+  setupCode,
+  control: controlToken ? { token: controlToken, stop: () => void stop() } : undefined,
+  // the starter reads the server's output and runs a verified setup (ADR 0011)
+  updates: fromStarter ? { signalStarter: (line) => console.log(line) } : undefined,
+});
+
+const backup = async () => {
+  try {
+    const r = await runBackups(db, cfg.home, cfg.backupTargets);
+    if (r)
+      for (const t of r)
+        console.log(`[Sicherung] ${t.ok ? 'ok' : 'FEHLER'} ${t.target}${t.error ? ': ' + t.error : ''}`);
+  } catch (e) {
+    console.error('[Sicherung] Fehler:', (e as Error).message);
+  }
+};
+
+// in auto mode another program (or a second installation started at the same moment) may take the port between
+// the check and here: then the next free one, which choosePort stores
+const listen = async (tries: number): Promise<void> => {
+  try {
+    await app.listen({ port: cfg.port, host: cfg.host });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || process.env.LERNPILOT_PORT !== 'auto' || !tries) throw e;
+    cfg.port = await choosePort(cfg.home, 0, cfg.port);
+    return listen(tries - 1);
+  }
+};
+try {
+  await listen(5);
+} catch (e) {
+  db.close();
+  fail(
+    (e as NodeJS.ErrnoException).code === 'EADDRINUSE'
+      ? `Port ${cfg.port} ist schon belegt. Läuft ${APP_NAME} bereits, dann einfach http://localhost:${cfg.port} öffnen. Sonst belegt ein anderes Programm den Port.`
+      : `Der Server lässt sich nicht starten: ${(e as Error).message}`,
+  );
+}
+rmSync(START_ERROR, { force: true });
+console.log(`${APP_NAME} ${VERSION} läuft: http://localhost:${cfg.port}  (Daten: ${cfg.home})`);
+// the starter waits for this line (LernPilot.exe reads the server's output)
+if (setupCode)
+  console.log(
+    `Noch kein Passwort festgelegt. Einrichtungscode für die erste Anmeldung: ${setupCode}\n(gilt bis zum nächsten Neustart, steht auch in ${cfg.home}/einrichtungscode.txt)`,
+  );
+if (fromStarter) console.log(`LERNPILOT_READY ${JSON.stringify({ port: cfg.port, version: VERSION })}`);
+
+setTimeout(() => void backup(), 20_000);
+const timer = setInterval(() => {
+  void backup();
+  pruneRevisions(db);
+}, cfg.backupIntervalMinutes * 60_000);
+
+let stopping = false;
+stop = async () => {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(timer);
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // open requests (a "Jetzt sichern" waiting for a slow share) get 5 s
+  await Promise.race([app.close(), wait(5_000)]);
+  // backup() writes the local snapshot synchronously first; the copy to extra targets gets at most 20 s
+  await Promise.race([backup(), wait(20_000)]);
+  db.close();
+  releaseLock(cfg.home);
+  process.exit(0);
+};
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

@@ -1,0 +1,69 @@
+# ADR 0009: Release- und Update-Infrastruktur
+
+- Status: **angenommen** (17.12.2026, umgesetzt ab 0.7.0-beta.1); Zugang und Ablauf in der App sind in ADR 0011 genauer festgelegt
+- Ergänzt: ADR 0007 (Windows), ADR 0008 (Docker)
+
+## Kontext
+
+Nutzer sollen neue Versionen einfach erhalten, für Windows und Docker, zuerst in einer geschlossenen Beta, später öffentlich. Rahmen:
+
+- lokal bzw. selbst gehostet
+- keine zentralen Nutzerdaten
+- keine Ferninstallation
+- keine eingebauten Zugangsdaten
+- kein Overengineering, 0 € bis zur Codesignatur
+
+Vorhanden und getestet:
+
+- Installer-Update über die feste `AppId`, fail-closed beim Beenden
+- Sicherung vor Versionswechsel und Migration
+- Migration in einer Transaktion
+- Wiederherstellen
+- Paket-Build aus Git mit Datenschutzprüfung
+- Multi-Arch-Image ohne Emulation
+
+## Entscheidung
+
+1. **GitHub** ist Quellcode-Ablage (privat), CI (Actions) und Verteilung. Windows-Setups liegen als Release-Assets, Docker-Images in GHCR. Es gibt zwei Repositories in einer kostenlosen Organisation:
+   - ein Quellcode-Repository
+   - ein Release-Repository nur mit Paketen (Beta-Team liest, später öffentlich)
+2. **Ein Release-Lauf pro Tag** baut aus einem Commit nach bestandenen Tests das Windows-Setup und das Multi-Arch-Image. Er legt nur einen *Entwurf* an. CI hat keine Signier-Secrets.
+3. **Freigabe offline beim Herausgeber.** Ein Skript prüft die Prüfsummen und lässt den Sandbox-Installationstest laufen. Danach signiert es das Kanal-Manifest mit Ed25519 (Passphrase-geschützt, Notfall-Schlüssel offline) und veröffentlicht. Erst damit erreicht eine Version Nutzer.
+4. **Die App prüft im Server.** Geprüft werden:
+   - die Signatur gegen die hinterlegten öffentlichen Schlüssel
+   - `appId` und Kanal
+   - kein Downgrade
+   - eine monotone Sequenz
+   - das Ablaufdatum
+   - Größe und SHA-256 des Pakets
+
+   Die Abfrage ist ein anonymes `GET` höchstens einmal am Tag, mit Einwilligung und abschaltbar.
+5. **Windows installiert mit dem bestehenden Setup.** Das geschieht nach Zustimmung, sofort oder beim Beenden, nach einer geprüften Sicherung und nur ohne offene Entwürfe. Neu im Setup ist nur `/NEUSTART`. Ergebnis und Fehler meldet die App beim nächsten Start. Die letzten zwei Setups bleiben für den Rückweg.
+6. **Docker nutzt nur Docker-Mittel:**
+   - versionierte, unveränderliche Tags und Kanal-Tags
+   - Compose oder Portainer
+   - die bestehende Sicherung beim Versionswechsel und `restore.ts` für den Rückweg
+   - in der App nur ein Hinweis mit den Befehlen, kein Socket und kein Selbst-Update
+7. **Kanäle:** Development (nur CI-Artefakt, nie als Update angeboten), Beta, Stable. Je Kanal gibt es ein signiertes Manifest. Beta-Nutzer sehen Beta und Stable.
+8. **Beta-Zugang** läuft über das GitHub-Team. Benachrichtigung über GitHub, Installation des Setups wie heute. Optional trägt jeder Tester einen eigenen, fein granularen Lese-Token ein, dann lädt die App selbst. Docker-Tester nutzen `docker login`. Entzug durch Entfernen aus dem Team.
+9. **Codesignatur (Authenticode)** ist vorbereitet, aber zurückgestellt (laufende Kosten). Mit eingeschaltetem Smart App Control lässt sich die Windows-Beta deshalb nicht installieren (Fehler 4551). Das steht offen in der Anleitung, Ausweg ist die Docker-Variante. Der Build kann später ohne Umbau signieren (`LERNPILOT_SIGNTOOL`). Echtheit und Unversehrtheit der Pakete sichert bis dahin die eigene Ed25519-Signatur über Manifest und `SHA256SUMS`.
+10. **Produktidentität:** `updateSource`, `updateKeys` und `image` kommen in `product.json`. Die Organisation und die Repositories werden erst nach der Namensentscheidung angelegt.
+
+## Verworfene Wege
+
+| Weg | Grund |
+|---|---|
+| Signieren in CI mit Secret | Kompromittierte CI oder ein kompromittiertes Konto könnte gültige Updates erzeugen. Die Freigabe wäre nicht erzwungen. |
+| Eigener Update-Server oder Download-Dienst mit Zugangsschlüsseln | zusätzliche Infrastruktur, Erreichbarkeit, Wartung |
+| Eingebauter oder vom Herausgeber ausgegebener Token | Zugangsdaten in der App bzw. Weitergabe eigener Zugangsdaten |
+| Electron/Squirrel oder anderes Update-Framework | Wechsel der Laufzeit (ADR 0007). Das Setup kann Updates schon. |
+| Watchtower bzw. Selbst-Update im Container | unbeaufsichtigt, braucht den Docker-Socket, Projekt archiviert |
+| Microsoft Store / MSIX | MSIX virtualisiert AppData, Datenordner und Starter müssten umgebaut werden. Später als zusätzlicher Weg prüfbar. |
+| GitHub Environments mit Pflicht-Prüfern, Artifact Attestations | in privaten Repositories im Free-Plan nicht verfügbar. Die Offline-Signatur ersetzt beides. |
+
+## Folgen
+
+- Kein Paket erreicht Nutzer ohne Tests, Sandbox-Gate und die Signatur des Herausgebers.
+- Die App bekommt einen ausgehenden Netzzugriff, den ersten überhaupt. Er ist auf GitHub-Hosts, Größe und Zeit begrenzt und abschaltbar.
+- Das Release wird aufwendiger. Ein Skript ersetzt dafür das heutige Bauen von Hand.
+- Die Schlüsselverwahrung liegt beim Herausgeber. Ohne Schlüssel gibt es keine Updates mehr. Notfall-Schlüssel und Rotation sind vorgesehen.

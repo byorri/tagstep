@@ -1,0 +1,73 @@
+name: Fehler melden
+description: Etwas funktioniert nicht oder anders als erwartet.
+title: "Fehler: "
+labels: ["fehler"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke! Dieses Issue sieht jeder, der das Repository lesen kann. Bitte keine Mitschriften (auch nicht als Screenshot), Passwörter, Einrichtungscodes, Datenbanken oder Sicherungen anhängen.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: steht unter Einstellungen → Version und Updates
+      placeholder: "0.7.0-beta.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: variante
+    attributes:
+      label: Variante
+      options:
+        - Windows-App
+        - Docker Desktop auf Windows
+        - Docker auf Server oder NAS (Intel/AMD)
+        - Docker auf Server oder NAS (ARM, z. B. Raspberry Pi)
+    validations:
+      required: true
+  - type: input
+    id: umgebung
+    attributes:
+      label: Windows-Version oder System, Browser
+      placeholder: "Windows 11 24H2, Edge"
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Was hast du getan?
+      description: Schritt für Schritt, so dass ich es nachmachen kann
+      placeholder: |
+        1. Tag 17.12. geöffnet
+        2. Screenshot mit Strg+V eingefügt
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: ergebnis
+    attributes:
+      label: Was ist passiert, und was hättest du erwartet?
+    validations:
+      required: true
+  - type: dropdown
+    id: haeufigkeit
+    attributes:
+      label: Wie oft?
+      options:
+        - jedes Mal
+        - manchmal
+        - einmal
+    validations:
+      required: true
+  - type: textarea
+    id: meldung
+    attributes:
+      label: Fehlermeldung oder Auszug aus logs/server.log
+      description: Das Protokoll enthält nur technische Meldungen, keine Einträge.
+      render: text
+  - type: checkboxes
+    id: datenschutz
+    attributes:
+      label: Datenschutz
+      options:
+        - label: Ich habe keine Mitschriften, Passwörter, Einrichtungscodes, Datenbanken oder Daten anderer Personen angehängt.
+          required: true

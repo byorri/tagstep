@@ -1,0 +1,30 @@
+{
+  "name": "Tagstep",
+  "shortName": "Tagstep",
+  "description": "Digitales Lerntagebuch für Umschulung und Ausbildung",
+  "publisher": "byorri.",
+  "copyright": "© 2026 Orhan Eren",
+  "license": "AGPL-3.0-only",
+  "appId": "8221321B-4196-49A9-95B6-C7CF1777452E",
+  "dataFolder": "LernPilotApp",
+  "exeName": "LernPilot",
+  "release": {
+    "note": "OFFEN = noch nicht festgelegt. Werkzeuge verweigern Uploads, solange ein Wert OFFEN ist, und die App zeigt keinen Link dorthin.",
+    "sourceRepository": "orri58/tagstep",
+    "releaseRepository": "OFFEN",
+    "githubAppClientId": "OFFEN",
+    "image": "OFFEN",
+    "keys": [
+      {
+        "id": "d177a970641b88ec",
+        "role": "release",
+        "publicKey": "xxfW5IkclOJAnJUDJq6K5+MpzIBRYWejGc14zl1iADI="
+      },
+      {
+        "id": "27963c9b2e700d9e",
+        "role": "notfall",
+        "publicKey": "y/gGd8/Ph511BewLoEH0n6yZ0mYsPqhBun3nKfpvoRo="
+      }
+    ]
+  }
+}

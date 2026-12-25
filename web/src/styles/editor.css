@@ -1,0 +1,383 @@
+/* The BlockNote editor in the app's look, the callout block, and editor helpers. */
+
+/*
+ * BlockNote reads its colours from these theme variables (BlockNote 0.58, react/src/editor/theme.css).
+ * Overriding them, instead of BlockNote's elements, keeps menus, tooltips and the slash menu in line too.
+ * The menus are portalled out of .lp-editor, so the selector is global; 'html' outranks BlockNote's own
+ * '.bn-root[data-color-scheme="dark"]' without !important. The app tokens already switch with the
+ * theme, so one block serves light and dark.
+ */
+html .bn-root[data-color-scheme] {
+  --bn-font-family-default: var(--font);
+  --bn-background-color-editor: var(--color-surface);
+  --bn-text-color-primary: var(--color-text);
+  --bn-text-color-muted: var(--color-text-muted);
+  --bn-text-color-placeholder: var(--color-text-muted);
+  --bn-background-color-muted: var(--color-panel);
+  --bn-text-color-menu: var(--color-text);
+  --bn-background-color-menu: var(--color-surface);
+  --bn-text-color-tooltip: var(--color-text);
+  --bn-background-color-tooltip: var(--color-panel);
+  --bn-text-color-hovered: var(--color-text);
+  --bn-background-color-hovered: var(--color-panel);
+  --bn-text-color-selected: var(--color-on-accent);
+  --bn-background-color-selected: var(--color-accent);
+  --bn-border-color: var(--color-border);
+  --bn-border-color-strong: var(--color-text-muted);
+  --bn-focus-ring-color: var(--color-accent);
+  --bn-accent-color: var(--color-accent);
+  --bn-shadow-default: 0 4px 16px rgb(0 0 0 / 0.18);
+  --bn-radius-small: var(--radius-sm);
+  --bn-radius-medium: 6px;
+  --bn-radius-large: var(--radius);
+}
+
+.lp-editor {
+  position: relative;
+  min-height: 50vh;
+  padding: var(--space-3) 0 var(--space-6);
+}
+.lp-editor .bn-editor {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+}
+.lp-editor .bn-editor:focus-visible {
+  /* the card around the editor shows focus (day.css) */
+  outline: none;
+}
+@container editor (width < 40rem) {
+  .lp-editor .bn-editor {
+    padding-inline: var(--space-4) var(--space-3);
+  }
+}
+
+.lp-editor .bn-block-content[data-content-type="heading"][data-level="1"] {
+  --level: 1.6em;
+}
+.lp-editor .bn-block-content[data-content-type="heading"][data-level="2"] {
+  --level: 1.35em;
+}
+.lp-editor .bn-block-content[data-content-type="heading"][data-level="3"] {
+  --level: 1.15em;
+}
+.lp-editor [data-content-type="heading"] {
+  margin-top: 0.6em;
+}
+/* the first line of the day starts right under the toolbar */
+.lp-editor .bn-block-group > .bn-block-outer:first-child [data-content-type="heading"] {
+  margin-top: 0;
+}
+.lp-editor :is(.bn-inline-content code, [data-style-type="code"]) {
+  font-family: var(--font-mono);
+  background: var(--color-code-bg);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  font-size: 0.92em;
+}
+.lp-editor .bn-block-content[data-content-type="codeBlock"] {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  border-radius: var(--radius);
+}
+/*
+ * The language picker is a native <select>. BlockNote fixes its options to black text for a light list,
+ * but the browser draws the open list in the page's color-scheme, so in dark mode the text vanished.
+ */
+.lp-editor .bn-block-content[data-content-type="codeBlock"] > div > select > option {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+/*
+ * Code is always drawn on BlockNote's dark #161616 with the github-dark colours. Its comment grey #6a737d
+ * reaches only 3.75:1 there; github-dark's lighter grey #959da5 keeps comments quiet at 6.5:1 (WCAG AA).
+ */
+.lp-editor [data-content-type="codeBlock"] .shiki[style*="--shiki-dark: #6A737D"] {
+  color: #959da5;
+}
+/* BlockNote draws table lines in a fixed #ddd, almost white on the dark surface */
+.lp-editor .bn-editor [data-content-type="table"] :is(th, td) {
+  border-color: color-mix(in srgb, var(--color-text-muted) 50%, var(--color-surface));
+}
+.lp-editor .bn-block-content[data-content-type="image"] img {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  cursor: zoom-in;
+}
+.lp-editor .bn-file-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+/* #tags stay readable but step back from the text (painted by views/day/tagHighlight.ts) */
+::highlight(lp-tag) {
+  color: var(--color-text-muted);
+}
+
+/* the block a link pointed to */
+.lp-flash {
+  animation: lp-flash 2.4s ease-out;
+  border-radius: var(--radius-sm);
+}
+@keyframes lp-flash {
+  0%,
+  40% {
+    background: var(--color-accent-soft);
+    box-shadow: 0 0 0 3px var(--color-accent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-flash {
+    animation: none;
+    outline: 3px solid var(--color-accent);
+  }
+}
+
+/* copy code / enlarge image, next to the block in use */
+.lp-blockactions {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+  /* as wide as its block, never over the column beside it; only the buttons take clicks */
+  width: var(--lp-block-w, auto);
+  max-width: calc(100% - 2 * var(--space-3));
+  container-type: inline-size;
+  pointer-events: none;
+}
+.lp-blockactions > * {
+  pointer-events: auto;
+}
+/*
+ * Icon only: "Ausprobieren" always (it stands over the first line of code), every name in a narrow block (a column,
+ * a phone). The name stays for screen readers and comes back as a tooltip on hover and keyboard focus, like the
+ * toolbar (day.css). On touch, without hover, "Ausprobieren" keeps its name visible.
+ */
+.lp-blockaction {
+  position: relative;
+}
+@media (pointer: fine) {
+  .lp-blockaction__tip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container (max-width: 30rem) {
+  .lp-blockaction__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (pointer: fine) {
+  .lp-blockaction:is(:hover, :focus-visible) :is(.lp-blockaction__tip, .lp-blockaction__label) {
+    top: calc(100% + var(--space-1));
+    right: 0;
+    z-index: 1;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-weight: 400;
+    box-shadow: var(--shadow-raised);
+    pointer-events: none;
+  }
+}
+.lp-blockactions__note {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-raised);
+}
+.lp-blockaction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-raised);
+  cursor: pointer;
+}
+
+/* marker kinds in the slash menu carry their colour, as in the toolbar */
+.lp-kindicon {
+  display: inline-flex;
+  color: var(--kind-fg);
+}
+
+/* ---------- callout block: question, key sentence, mistake, tip, explanation, correction ---------- */
+.lp-callout {
+  flex: 1;
+  margin: var(--space-1) 0;
+  padding: var(--space-2) var(--space-3) var(--space-2);
+  border-left: 4px solid var(--kind-fg);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--kind-bg);
+}
+/* a correction annotates someone else's note, so it is drawn as a frame, not a filled box */
+.lp-callout[data-kind="korrektur"] {
+  border: 2px dashed var(--kind-fg);
+  border-radius: var(--radius);
+}
+.lp-callout__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  user-select: none;
+}
+.lp-callout__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--kind-fg);
+}
+.lp-callout__btn {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--kind-fg);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--kind-fg);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.lp-callout__source {
+  display: flex;
+  flex: 1 1 16em;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--kind-fg);
+}
+.lp-callout__due {
+  flex: 0 1 auto;
+}
+.lp-callout__source input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-bottom: 1px dashed currentColor;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+/* "zu: …" when a question no longer stands below the block it asks about: a quiet line, not a control bar */
+.lp-callout__about {
+  display: block;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lp-callout__body {
+  min-height: 1.6em;
+}
+
+/* Columns (web/src/editor/columns.ts, ADR 0005): the shares come from the blocks; in a narrow editor they stack */
+.lp-columns {
+  display: grid;
+  grid-template-columns: var(--lp-columns, 1fr 1fr);
+  column-gap: var(--space-6);
+  margin-top: var(--space-2);
+}
+.lp-column {
+  position: relative;
+  min-width: 0;
+}
+/* BlockNote's empty line below the last block of a column (click to write on): it is the spacing below the row */
+.lp-column .bn-trailing-block {
+  height: var(--space-5);
+}
+/* a 24 px wide target in the gap; only a thin line shows, and only where the pointer or the keyboard is */
+.lp-column__handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--space-6) / -2 - 12px);
+  width: 24px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.lp-column__handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 11px;
+  border-radius: var(--radius-pill);
+}
+.lp-columns:hover .lp-column__handle::after {
+  background: var(--color-border);
+}
+.lp-columns .lp-column__handle:hover::after,
+.lp-columns .lp-column__handle:focus-visible::after {
+  inset: 0 10px;
+  background: var(--color-accent);
+}
+.lp-column__handle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+@container editor (width < 36rem) {
+  .lp-columns {
+    grid-template-columns: 1fr;
+  }
+  .lp-column__handle {
+    display: none;
+  }
+  .lp-column .bn-trailing-block {
+    height: var(--space-2);
+  }
+}
+@media (pointer: coarse) {
+  /* on a touch screen the handle is always visible, there is no hover to find it */
+  .lp-column__handle::after {
+    background: var(--color-border);
+  }
+}
+
+/* where a dragged block goes: above or below, or beside another (vertical) */
+.lp-editor .prosemirror-dropcursor-block,
+.lp-editor .prosemirror-dropcursor-inline,
+.lp-editor .prosemirror-dropcursor-vertical {
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}

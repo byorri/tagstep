@@ -1,0 +1,347 @@
+/* The day page: header, the editor card with its toolbar, the rail beside it. */
+
+/*
+ * Writing column and rail are centred together, so on wide or zoomed-out screens the free space
+ * goes to the outer edges instead of opening a gap between the text and its outline.
+ */
+.lp-day {
+  display: grid;
+  grid-template-columns: minmax(0, var(--day-max));
+  justify-content: center;
+}
+.lp-day.with-rail {
+  grid-template-columns: minmax(0, var(--day-max)) var(--rail-w);
+}
+/* focus narrows the standard column; a wide column stays wide, the screenshots are why it was chosen */
+[data-width="standard"] .is-focus .lp-day {
+  --day-max: 50rem;
+}
+.lp-day__main {
+  container: day / inline-size;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5) 10rem;
+}
+
+/* ---------- header: date, week, topic of the day, save state, tools ---------- */
+.lp-dayhead {
+  /* ‹ date › on the left, the tools on the right; where both do not fit, the tools move to a row of their own
+     instead of squeezing the date (it stood on four lines at 1100 px) */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.lp-dayhead__date {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lp-dayhead__titles {
+  min-width: 0;
+}
+.lp-dayhead h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: -0.01em;
+}
+.lp-dayhead__sub {
+  /* the topic field never widens the header: what is typed there must not push the tools into another row */
+  contain: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-md);
+}
+.lp-dayhead__sub a {
+  color: var(--color-text-muted);
+}
+.lp-modul {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.lp-modul input {
+  /* grows with its text (Chromium); other browsers keep the flex width and scroll the text */
+  field-sizing: content;
+  width: 14rem;
+  min-width: min(14rem, 100%);
+  max-width: 100%;
+  padding: 0.125rem 0;
+  border: 0;
+  border-bottom: 1px dashed var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+.lp-modul input:focus {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  outline: none;
+}
+.lp-dayhead__tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.lp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lp-status__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-ok);
+}
+.lp-status:is([data-status="ungespeichert"], [data-status="speichert"], [data-status="laden"]) .lp-status__dot {
+  background: var(--color-text-muted);
+}
+.lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) {
+  color: var(--color-warn-fg);
+  background: var(--color-warn-bg);
+}
+.lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) .lp-status__dot {
+  background: var(--color-warn-fg);
+}
+
+/* the header follows the width of the writing column, not of the window (sidebar and rail take part of it) */
+@container day (width < 48rem) {
+  .lp-btn__label {
+    display: none;
+  }
+}
+/* too narrow for one row: date line on top, save state and tools below it */
+@container day (width < 44rem) {
+  .lp-dayhead__tools {
+    flex-basis: 100%;
+  }
+  .lp-dayhead__tools .lp-status {
+    margin-right: auto;
+  }
+}
+@container day (width < 32rem) {
+  .lp-dayhead h1 {
+    font-size: var(--text-lg);
+  }
+  /* the save state takes what the buttons leave and may wrap; every label shares one cell (StableLabel), so the
+     pill is as tall as its longest label in every state and nothing below it moves */
+  .lp-dayhead__tools .lp-status {
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+  }
+  /* on a phone there is nothing to hide: the page is the text already */
+  .lp-dayhead__focus {
+    display: none;
+  }
+}
+
+/* ---------- editor card: toolbar on top, BlockNote below (see editor.css) ---------- */
+.lp-editorcard {
+  container: editor / inline-size;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+/* a picture that could not be added: below the toolbar, until closed or the next picture works */
+.lp-editorcard__notice {
+  margin: var(--space-3) var(--space-3) 0;
+}
+.lp-editorcard:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+.lp-editor-loading {
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+}
+
+.lp-toolbar {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.lp-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-tool:hover {
+  background: var(--color-panel);
+}
+.lp-tool svg {
+  color: var(--kind-fg, var(--color-text-muted));
+}
+/*
+ * The toolbar always shows every tool. Below 60rem the structural tools (picture, code, topic, heading,
+ * table) show their icon only; the marker kinds keep their names, because their icons alone are the
+ * least obvious. A hidden name comes back as a tooltip on hover and on keyboard focus (a native title
+ * never shows on focus). Touch screens have neither, so there every tool keeps its name and the
+ * toolbar wraps. Thresholds measured with e2e/layout.mjs.
+ */
+@media (pointer: fine) {
+  @container editor (28rem <= width < 60rem) {
+    .lp-tool:not([data-kind]) {
+      position: relative;
+    }
+    .lp-tool:not([data-kind]) .lp-tool__label {
+      display: none;
+      position: absolute;
+      top: calc(100% + var(--space-1));
+      left: 50%;
+      z-index: 1;
+      translate: -50% 0;
+      padding: 2px var(--space-2);
+      border-radius: var(--radius-sm);
+      background: var(--color-text);
+      color: var(--color-bg);
+      font-size: var(--text-sm);
+      box-shadow: var(--shadow-raised);
+      pointer-events: none;
+    }
+    .lp-tool:not([data-kind]):is(:hover, :focus-visible) .lp-tool__label {
+      display: block;
+    }
+  }
+}
+/* phone: two rows of five, icon above a short label, not sticky so it never covers the text */
+@container editor (width < 28rem) {
+  .lp-toolbar {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .lp-tool {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 3.25rem;
+    padding: var(--space-1) 2px;
+  }
+  .lp-tool__label {
+    font-size: var(--text-xs);
+  }
+}
+
+/* ---------- rail: outline, marked blocks, topics of the day ---------- */
+.lp-rail {
+  position: sticky;
+  top: var(--sticky-top);
+  align-self: start;
+  height: calc(100dvh - var(--sticky-top));
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  border-left: 1px solid var(--color-border);
+  font-size: var(--text-md);
+}
+/* without room beside the text the rail opens over the page from the right */
+.lp-day:not(.with-rail) .lp-rail {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 60;
+  height: auto;
+  width: min(21rem, 90vw);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-overlay);
+}
+.lp-rail__close {
+  float: right;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0 0;
+}
+.lp-rail h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.lp-rail h2:not(:first-of-type) {
+  margin-top: var(--space-5);
+}
+.lp-outline,
+.lp-railmarks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-outline [data-level="2"] {
+  padding-left: var(--space-3);
+}
+.lp-outline [data-level="3"] {
+  padding-left: var(--space-5);
+}
+.lp-outline button,
+.lp-railmark {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.lp-outline button:hover,
+.lp-railmark:hover {
+  background: var(--color-panel);
+}
+.lp-day:not(.with-rail) :is(.lp-outline button, .lp-railmark):hover {
+  background: var(--color-surface);
+}
+.lp-railmark svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--kind-fg);
+}
+.lp-railmark > span {
+  display: grid;
+  min-width: 0;
+}
+.lp-railmark__kind {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--kind-fg);
+}
+.lp-railmark__text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
