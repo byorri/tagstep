@@ -141,7 +141,8 @@ flowchart TD
   Netz und ohne Zugriff auf Notizen oder Sitzung. Fehlt im Browser eine der nötigen Schutzfunktionen, bleibt JavaScript aus.
   Geprüft ist das in Microsoft Edge.
 
-Was nicht zum Schutzumfang gehört, steht in der [Sicherheitsrichtlinie](../SECURITY.md#bekannte-grenzen).
+Was nicht zum Schutzumfang gehört, steht in der [Sicherheitsrichtlinie](../SECURITY.md#bekannte-grenzen). Die Funde der
+automatischen Codeprüfung sind in [CODEQL.md](CODEQL.md) einzeln eingeordnet.
 
 ## Verbindungen nach außen
 

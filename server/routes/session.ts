@@ -92,10 +92,16 @@ export function registerSessionRoutes(
   });
 
   app.post<{ Body: ChangePasswordBody }>('/api/password', async (req) => {
+    const client = clientOf(req);
+    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     const current = text(req.body?.current);
     const next = text(req.body?.next);
     const stored = getSetting(db, 'password');
-    if (!stored || !verifyPassword(current ?? '', stored)) throw new HttpError(401, 'Aktuelles Passwort falsch');
+    if (!stored || !verifyPassword(current ?? '', stored)) {
+      limiter.fail(client);
+      throw new HttpError(401, 'Aktuelles Passwort falsch');
+    }
+    limiter.reset(client);
     if (!next || next.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, 'Mindestens 8 Zeichen');
     setPassword(db, next);
     return { ok: true, message: 'Passwort geändert. Alle Geräte müssen sich neu anmelden.' };

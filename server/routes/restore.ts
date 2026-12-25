@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { today } from '../../shared/calendar.ts';
-import { verifyPassword } from '../auth.ts';
+import { LoginLimiter, verifyPassword } from '../auth.ts';
 import { localBackupDir } from '../backup.ts';
-import { type BackupCheck, checkBackup, listSnapshots, snapshotInfo } from '../backupCheck.ts';
+import { type BackupCheck, checkBackup, listSnapshots } from '../backupCheck.ts';
 import { extractBackupFile, workDir, writeBackupFile } from '../backupFile.ts';
 import type { Config } from '../config.ts';
 import { getSetting } from '../db.ts';
@@ -51,11 +51,17 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
       busy = false;
     }
   };
-  const confirm = (password: unknown) => {
+  const limiter = new LoginLimiter();
+  const confirm = (req: FastifyRequest, password: unknown) => {
+    const client = req.socket.remoteAddress ?? '';
+    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     const stored = getSetting(db, 'password');
     // 403, not 401: a wrong password here must not look like a lost sign-in to the app
-    if (!stored || typeof password !== 'string' || !verifyPassword(password, stored))
+    if (!stored || typeof password !== 'string' || !verifyPassword(password, stored)) {
+      limiter.fail(client);
       throw new HttpError(403, 'Das Passwort stimmt nicht.');
+    }
+    limiter.reset(client);
   };
 
   const plan = (p: Pending) => {
@@ -90,13 +96,12 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
     return { id, dir: workDir(cfg.home, `pruefung-${id}`) };
   };
 
-  /** where a snapshot is and which folders hold its files; the name is checked, so no path leaves the folder */
+  /** where a snapshot is and which folders hold its files; only what the folder lists, a name never becomes a path */
   const locate = (target: unknown, name: unknown) => {
     const backupDir =
       target === undefined || target === null ? localBackupDir(cfg.home) : cfg.backupTargets.find((t) => t === target);
     if (!backupDir) throw new HttpError(404, 'Dieses Sicherungsziel ist nicht eingetragen.');
-    const dbDir = join(backupDir, 'db');
-    const info = typeof name === 'string' ? snapshotInfo(dbDir, name) : null;
+    const info = listSnapshots(backupDir).find((s) => s.name === name);
     if (!info) throw new HttpError(404, 'Diesen Sicherungsstand gibt es nicht.');
     return { backupDir, info, fileDirs: [join(backupDir, 'files'), filesDir(cfg.home)] };
   };
@@ -203,7 +208,7 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
     '/api/restore/apply',
     async (req) =>
       exclusive(async () => {
-        confirm(req.body?.password);
+        confirm(req, req.body?.password);
         const p = pending;
         if (!p || p.id !== req.body?.id || Date.now() - p.at > CHECK_VALID_MS)
           throw new HttpError(410, 'Die Prüfung ist abgelaufen. Bitte die Sicherung erneut prüfen.');
@@ -219,7 +224,7 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
 
   app.post<{ Body: { password?: unknown } }>('/api/restore/undo', async (req) =>
     exclusive(async () => {
-      confirm(req.body?.password);
+      confirm(req, req.body?.password);
       drop();
       const dir = workDir(cfg.home, `rueckgaengig-${randomBytes(6).toString('hex')}`);
       try {

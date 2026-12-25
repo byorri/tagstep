@@ -2,9 +2,10 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
-## [0.7.0-beta.4] – noch nicht veröffentlicht
+## [0.7.0-beta.4] – 2026-12-25
 
-**Aus LernPilot wird Tagstep.** Neuer Name, neues Symbol, sonst dieselbe App.
+**Aus LernPilot wird Tagstep.** Neuer Name, neues Symbol, sonst dieselbe App. Diese Version schließt außerdem eine
+Sicherheitslücke, bitte aktualisiere bald.
 
 Neu:
 - **Name und Symbol** in der App, im Setup, in den Verknüpfungen und unter *Installierte Apps*.
@@ -14,6 +15,11 @@ Neu:
   weiter einspielen.
 
 Behoben:
+- **Sicherheit (0.7.0-beta.2 und beta.3 betroffen):** Eine angemeldete Person konnte beim Prüfen einer Sicherung auch eine
+  `.sqlite`-Datei außerhalb des Sicherungsordners angeben und mit dem Passwort einspielen. Ohne Anmeldung war das nicht möglich.
+  Jetzt gelten nur noch Namen aus der Liste.
+- **Passwort:** Nach zehn falschen Versuchen gilt die Pause von 15 Minuten auch beim Ändern des Passworts und beim
+  Wiederherstellen, nicht nur bei der Anmeldung.
 - **Offline:** Wer die Lizenztexte der Pakete in einem eigenen Tab geöffnet hatte, sah sie danach ohne Verbindung statt der App.
 
 Das bleibt gleich:
@@ -29,7 +35,7 @@ Update von 0.7.0-beta.3:
 - **Als Web-App installiert:** Edge und Chrome übernehmen Name und Symbol nach und nach selbst. Auf dem iPhone nur, wenn du
   Tagstep neu zum Home-Bildschirm hinzufügst; vorher einmal online öffnen und „Gespeichert“ abwarten.
 - **Zurück zu 0.7.0-beta.3** geht mit denselben Daten: in der App, wenn deren Setup dort geladen wurde, sonst mit dem alten Setup
-  von Hand.
+  von Hand. Die Sicherheitslücke ist dort noch offen.
 
 Bekannte Einschränkungen: unverändert, siehe 0.7.0-beta.3.
 

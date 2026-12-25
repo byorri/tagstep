@@ -416,6 +416,32 @@ describe('Abgebrochener Download', () => {
     const tmp = join(a.home, 'tmp');
     expect(!existsSync(tmp) || readdirSync(tmp).length === 0).toBe(true);
   });
+
+  it('nimmt als Sicherungsstand nur einen Namen an, keinen Pfad aus dem Ordner hinaus', async () => {
+    const a = await seeded();
+    const call = callOn(a);
+    await runBackups(a.db, a.home, []);
+    const dir = join(a.home, 'backups', 'db');
+    const [name] = readdirSync(dir);
+    writeFileSync(join(a.home, 'fremd.sqlite'), readFileSync(join(dir, name)));
+    for (const sep of ['/', '\\']) {
+      const path = `lernpilot-2026-12-14T10-00-00Z-vor-${['', '..', '..', '..', 'fremd.sqlite'].join(sep)}`;
+      expect((await call('POST', '/api/restore/check', { name: path })).status).toBe(404);
+    }
+  });
+
+  it('bremst das Raten des Passworts auch in einer angemeldeten Sitzung', async () => {
+    const a = await makeApp();
+    const call = callOn(a);
+    const guess = { password: 'falsch-falsch', current: 'falsch-falsch', next: 'neues-passwort' };
+    for (const [url, wrong] of [
+      ['/api/restore/undo', 403],
+      ['/api/password', 401],
+    ] as const) {
+      for (let i = 0; i < 10; i++) expect((await call('POST', url, guess)).status).toBe(wrong);
+      expect((await call('POST', url, guess)).status).toBe(429);
+    }
+  });
 });
 
 describe('Wiederherstellen ohne laufenden Server (Infobereich, Kommandozeile)', () => {
