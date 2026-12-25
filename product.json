@@ -10,7 +10,7 @@
   "exeName": "LernPilot",
   "release": {
     "note": "OFFEN = noch nicht festgelegt. Werkzeuge verweigern Uploads, solange ein Wert OFFEN ist, und die App zeigt keinen Link dorthin.",
-    "sourceRepository": "orri58/tagstep",
+    "sourceRepository": "byorri/tagstep",
     "releaseRepository": "OFFEN",
     "githubAppClientId": "OFFEN",
     "image": "OFFEN",
