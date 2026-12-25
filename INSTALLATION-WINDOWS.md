@@ -15,8 +15,8 @@ Solange die Beta geschlossen ist, sind die Pakete nur mit einem eingeladenen Git
 ## Installieren
 
 1. Auf der Seite **Releases** dieses Repositorys bei der neuesten Version unter *Assets*
-   `Tagstep-Setup-0.7.0-beta.4.exe` herunterladen. Wer möchte, prüft die Datei: In PowerShell
-   `Get-FileHash .\Tagstep-Setup-0.7.0-beta.4.exe` ausführen, der angezeigte Wert muss (klein geschrieben) in
+   `Tagstep-Setup-0.7.0-beta.5.exe` herunterladen. Wer möchte, prüft die Datei: In PowerShell
+   `Get-FileHash .\Tagstep-Setup-0.7.0-beta.5.exe` ausführen, der angezeigte Wert muss (klein geschrieben) in
    `SHA256SUMS` neben dem Dateinamen stehen.
 2. Doppelklick auf das Setup.
 3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Das liegt daran, dass die Beta noch nicht

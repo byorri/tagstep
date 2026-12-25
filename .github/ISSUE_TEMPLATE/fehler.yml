@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: steht unter Einstellungen → Version und Updates
-      placeholder: "0.7.0-beta.4"
+      placeholder: "0.7.0-beta.5"
     validations:
       required: true
   - type: dropdown

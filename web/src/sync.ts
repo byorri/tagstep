@@ -27,6 +27,44 @@ const SAVE_MAX_WAIT = 5000;
 const CONFLICT_TEXT =
   'Dieser Tag wurde gleichzeitig auf einem anderen Gerät geändert. Angezeigt wird der neuere Stand; deine Version liegt als Kopie unter „Versionen“.';
 
+/** How long the next one waits for a connection that hangs. After that the server's revision check decides, as ever. */
+const TURN_MAX_WAIT = 5000;
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * One at a time per day in this window: the page that opens, the page just left with its last change, the background
+ * sending. Two of them sending the same text at once made the second one a conflict with the first.
+ */
+function inTurn<T>(date: string, act: () => Promise<T>): Promise<T> {
+  const before = turns.get(date);
+  const turn = before ? Promise.race([before, new Promise((r) => setTimeout(r, TURN_MAX_WAIT))]).then(act, act) : act();
+  turns.set(date, turn);
+  const done = () => {
+    if (turns.get(date) === turn) turns.delete(date);
+  };
+  turn.then(done, done);
+  return turn;
+}
+
+const lockName = (date: string) => `lp-day-${date}`;
+
+/** Marks a day as open for all windows of this browser until the returned function is called or the window closes. */
+function markOpen(date: string): () => void {
+  let release = () => {};
+  const open = new Promise<void>((r) => {
+    release = r;
+  });
+  // the browser has no locks on plain http; two windows are then only told apart by the server's revision check
+  navigator.locks?.request(lockName(date), { mode: 'shared' }, () => open).catch(() => {});
+  return release;
+}
+
+/** Runs `act` unless a page has the day open, here or in another window; that page sends its changes itself. */
+function unlessOpen(date: string, act: () => Promise<boolean>): Promise<boolean> {
+  if (!navigator.locks) return act();
+  return navigator.locks.request(lockName(date), { ifAvailable: true }, (lock) => (lock ? act() : false));
+}
+
 /**
  * Keeps one day page in sync:
  * every change goes to IndexedDB within ~250 ms (survives reload, crash, closed tab),
@@ -49,6 +87,7 @@ export class DaySync {
   private inflight: Promise<void> | null = null;
   private retryDelay = 2000;
   private disposed = false;
+  private release = () => {};
 
   date: string;
   private onState: (s: SyncState) => void;
@@ -73,7 +112,14 @@ export class DaySync {
     return this.seq !== this.savedSeq;
   }
 
-  async load(): Promise<{ doc: unknown[]; meta: Record<string, unknown> }> {
+  load(): Promise<{ doc: unknown[]; meta: Record<string, unknown> }> {
+    this.release = markOpen(this.date);
+    return inTurn(this.date, () => this.loadNow());
+  }
+
+  private async loadNow(): Promise<{ doc: unknown[]; meta: Record<string, unknown> }> {
+    // left again before its turn came: whatever waits on this device is sent in the background
+    if (this.disposed) return { doc: this.doc, meta: this.meta };
     const local = await drafts.get(this.date).catch(() => undefined);
     let server: DayData | null = null;
     try {
@@ -211,6 +257,7 @@ export class DaySync {
 
   private scheduleSave(ms: number) {
     window.clearTimeout(this.saveTimer);
+    if (this.disposed) return; // after leaving the page dispose() sends once more, then syncOtherDrafts()
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = undefined;
       void this.save();
@@ -272,7 +319,7 @@ export class DaySync {
           // copy failed: keep the local version as it is and try again later; nothing is replaced
           await this.writeDraft();
           this.set({ status: 'fehler', error: 'Konfliktkopie konnte nicht angelegt werden, neuer Versuch folgt' });
-          if (!this.disposed) this.scheduleSave(this.retryDelay);
+          this.scheduleSave(this.retryDelay);
           this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
           return;
         }
@@ -297,7 +344,7 @@ export class DaySync {
       }
       await this.writeDraft();
       this.set({ status: err.status === 0 || err.status >= 500 ? 'offline' : 'fehler', error: err.message });
-      if (!this.disposed) this.scheduleSave(this.retryDelay); // after leaving the page, syncOtherDrafts() sends it later
+      this.scheduleSave(this.retryDelay);
       this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
     }
   }
@@ -336,8 +383,10 @@ export class DaySync {
     this.disposed = true;
     window.clearTimeout(this.saveTimer);
     if (this.draftPending) void this.writeDraft();
-    // unsent changes are in IndexedDB now; send them in the background, the next load() also picks them up
-    if (this.dirty) void this.save().catch(() => {});
+    // unsent changes are in IndexedDB now; send them in the background, the next load() waits for that
+    void inTurn(this.date, () => this.save())
+      .catch(() => {})
+      .finally(() => this.release());
   }
 }
 
@@ -352,28 +401,31 @@ export async function syncOtherDrafts(except: string | null): Promise<number> {
   }
   if (!list.length) return 0;
   await flushUploads();
-  for (const d of list) {
-    try {
-      const r = await api<{ revision: number }>(`/api/days/${d.date}`, {
-        method: 'PUT',
-        json: { baseRevision: d.baseRevision, doc: d.doc, meta: d.meta, format: d.format },
-      });
-      await drafts.put({ ...d, baseRevision: r.revision, dirty: false });
-    } catch (e) {
-      const err = e as ApiError;
-      const copied =
-        (err.status === 409 || err.status === 426) &&
-        (await api(`/api/days/${d.date}/conflict-copy`, {
-          method: 'POST',
-          json: { baseRevision: d.baseRevision, doc: d.doc, meta: d.meta },
-        }).then(
-          () => true,
-          () => false,
-        ));
-      if (copied)
-        await drafts.remove(d.date); // only drop the local draft once the server holds it as a copy
-      else left++;
-    }
+  for (const { date } of list) {
+    if (!(await inTurn(date, () => unlessOpen(date, () => sendDraft(date))).catch(() => false))) left++;
   }
   return left;
+}
+
+/** Sends one draft as it is now; false when it is still waiting afterwards. */
+async function sendDraft(date: string): Promise<boolean> {
+  const d = await drafts.get(date);
+  if (!d?.dirty) return true; // the page that was just left has sent it meanwhile
+  try {
+    const r = await api<{ revision: number }>(`/api/days/${date}`, {
+      method: 'PUT',
+      json: { baseRevision: d.baseRevision, doc: d.doc, meta: d.meta, format: d.format },
+    });
+    await drafts.put({ ...d, baseRevision: r.revision, dirty: false });
+    return true;
+  } catch (e) {
+    const err = e as ApiError;
+    if (err.status !== 409 && err.status !== 426) return false;
+    await api(`/api/days/${date}/conflict-copy`, {
+      method: 'POST',
+      json: { baseRevision: d.baseRevision, doc: d.doc, meta: d.meta },
+    });
+    await drafts.remove(date); // only drop the local draft once the server holds it as a copy
+    return true;
+  }
 }

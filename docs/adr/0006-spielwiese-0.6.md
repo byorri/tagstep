@@ -14,7 +14,7 @@ Status: angenommen, 16.12.2026 (umgesetzt in 0.6.0). Auftrag nach 0.5.0: Codebei
 ### 1. Zwei Stufen: Codeblock zum Mitschreiben, Spielwiese zum Ausprobieren
 
 - **Codeblock** (wie bisher, BlockNote): bleibt das schnelle Mittel zum Mitschreiben. Neu sind automatisch geschlossene Klammern und Anführungszeichen, Strg+# oder Strg+/ für Kommentare, Umschalt+Alt+F zum Formatieren und „Ausprobieren“ als Aktion am Block. Er bekommt keine Zeilennummern und keine Editor-Leisten: Die Mitschrift bleibt kompakt.
-- **Live-Vorschau** (neuer Block `codePreview`, ohne eigenen Text): zeigt das Ergebnis von HTML, CSS und JavaScript aus den Codeblöcken ihres Abschnitts. In Spalten steht sie neben dem Code. Wird CSS links geändert, ändert sich die Vorschau rechts beim Tippen.
+- **Live-Vorschau** (neuer Block `codePreview`, ohne eigenen Text): zeigt das Ergebnis von HTML, CSS und JavaScript aus den Codeblöcken ihres Abschnitts. In Spalten steht sie neben dem Code. Wird CSS links geändert, ändert sich die Vorschau rechts beim Tippen. Nachtrag 25.12.2026: Neben „Ausprobieren“ steht am Block die Aktion „Vorschau“ (unter dem Code oder daneben). Je Abschnitt legt sie nur eine Vorschau an; eine vorhandene wird angesprungen und nur auf ausdrückliche Wahl verschoben. Die drei Bereiche bleiben getrennt.
 - **Spielwiese** (Vollbild über dem Tag, mit CodeMirror 6): HTML, CSS und JavaScript des Abschnitts in Tabs, mit Zeilennummern, Vorschau, Konsole, Gerätebreiten und Anordnung nebeneinander oder untereinander. Sie arbeitet an einer Kopie. Erst „In die Mitschrift übernehmen“ schreibt zurück, und zwar in einem Undo-Schritt.
 
 **Abschnitt** heißt: alle Blöcke zwischen der vorigen und der nächsten Überschrift, in Lesereihenfolge, Spalten eingeschlossen. Wer zwei Beispiele trennen will, setzt eine Überschrift dazwischen. Die Vorschau nennt, welche Blöcke sie zeigt.
@@ -85,6 +85,7 @@ Die Pakete stehen in `devDependencies` wie alle Web-Pakete (Vite bündelt sie). 
 - Vor dem Ausführen bekommt jede Schleife (`for`, `while`, `do`, auch in `<script>` im HTML) eine Zeitprüfung. Die Stellen findet der Lezer-Parser von CodeMirror.
 - Läuft eine Schleife länger als 1 s am Stück, bricht sie mit einer Meldung samt Zeile ab. Zeilennummern bleiben gleich, weil nichts umbrochen wird.
 - Zusätzlich sendet der Rahmen einen Herzschlag. Bleibt er 3 s aus, ersetzt die App den Rahmen und meldet „angehalten“. Das wirkt dort, wo der Browser den Sandbox-Rahmen in einem eigenen Prozess ausführt: In Edge ist das so, gemessen. Die App lief während einer 3-Sekunden-Schleife im Rahmen weiter.
+  - Nachtrag: Das Skript selbst endet damit nicht. Sein Prozess rechnet weiter, bis die Seite neu lädt oder der Tab schließt (gemessen am 25.12.2026 mit Edge 159). Eine Webseite kann ihn nicht beenden.
 
 **Gespeicherter und importierter Code:**
 - Code ist in der Mitschrift nur Text in einem Codeblock.

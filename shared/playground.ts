@@ -20,8 +20,8 @@ function readingOrder(doc: Block[], out: Block[] = []): Block[] {
   return out;
 }
 
-/** The section around a block: its heading's text ('' before the first heading) and its web code blocks. */
-export function sectionOf(doc: Block[], id: string): { title: string; sources: CodeSource[] } | null {
+/** The blocks around `id` between two headings, in reading order, and the heading above them. */
+function sectionBlocks(doc: Block[], id: string): { heading: Block | undefined; blocks: Block[] } | null {
   const all = readingOrder(doc);
   const at = all.findIndex((b) => b.id === id);
   if (at < 0) return null;
@@ -29,12 +29,26 @@ export function sectionOf(doc: Block[], id: string): { title: string; sources: C
   while (from > 0 && all[from - 1].type !== 'heading') from--;
   let to = at;
   while (to < all.length - 1 && all[to + 1].type !== 'heading') to++;
-  const heading = all[from - 1];
-  const sources = all.slice(from, to + 1).flatMap((b): CodeSource[] => {
+  return { heading: all[from - 1], blocks: all.slice(from, to + 1) };
+}
+
+/** The section around a block: its heading's text ('' before the first heading) and its web code blocks. */
+export function sectionOf(doc: Block[], id: string): { title: string; sources: CodeSource[] } | null {
+  const section = sectionBlocks(doc, id);
+  if (!section) return null;
+  const sources = section.blocks.flatMap((b): CodeSource[] => {
     const language = b.type === 'codeBlock' ? webLanguage(b.props?.language) : null;
     return language ? [{ id: b.id, language, code: blockText(b) }] : [];
   });
-  return { title: heading ? withoutTags(blockText(heading)) : '', sources };
+  return { title: section.heading ? withoutTags(blockText(section.heading)) : '', sources };
+}
+
+/** The live preview that shows the code block `id`: the next one in its section, else the last one before it. */
+export function previewOf(doc: Block[], id: string): string | null {
+  const blocks = sectionBlocks(doc, id)?.blocks ?? [];
+  const isPreview = (b: Block) => b.type === 'codePreview';
+  const after = blocks.slice(blocks.findIndex((b) => b.id === id)).find(isPreview);
+  return (after ?? blocks.findLast(isPreview))?.id ?? null;
 }
 
 /** The file name a JavaScript source gets in error messages: 'script.js', 'script-2.js', … */

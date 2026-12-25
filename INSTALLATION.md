@@ -134,7 +134,7 @@ Daten auf dem Server sind davon nie betroffen. Gefährdet wären nur **noch nich
 - Die Markierung „gleiche Festplatte“ vergleicht nur Laufwerksbuchstaben. Zwei Partitionen derselben Platte (C: und D:) erkennt sie nicht.
 - Offline vor der ersten Nutzung kann „Formatieren“ nicht laden (die App sagt das); danach geht es auch offline.
 - Ohne Verbindung startet Tagstep nur auf Geräten, die es vorher schon einmal online geöffnet haben.
-- Auf dem iPhone geprüft ist nur die Darstellung in einem nachgebildeten Browser, nicht Safari selbst. Firefox und die installierte PWA sind nicht automatisiert geprüft.
+- **Safari auf dem iPhone steht als Gerätetest noch aus.** Geprüft sind Darstellung und Bedienung in einem nachgebildeten iPhone, auch mit WebKit, der Technik hinter Safari. Das ersetzt kein echtes Gerät, vor allem nicht bei Bildschirmtastatur, Drehen und App vom Home-Bildschirm. Firefox und die installierte PWA sind nicht automatisiert geprüft.
 - Nach einer Wiederherstellung über eine unlesbare Datenbank schützt nur die Uhrzeit vor erneut vergebenen Revisionen. Wurde die Uhr des PCs zusätzlich zurückgestellt, kann ein offenes Gerät ohne Konfliktkopie überschreiben.
 
 ## 8. Entfernen

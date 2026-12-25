@@ -97,6 +97,12 @@ Der Server nimmt eine Änderung nur auf Basis der Revision an, die er selbst hat
 wird nicht automatisch zusammengeführt: Der neuere Stand bleibt sichtbar, die andere Fassung liegt als Kopie bereit. Ohne
 Verbindung sammeln sich Entwürfe und Bilder im Browser und werden später gesendet.
 
+Im Browser sendet immer nur einer. Die offene Seite sendet ihren Tag selbst, liegengebliebene Entwürfe anderer Tage gehen im
+Hintergrund hinaus. Innerhalb eines Fensters kommen Sendungen desselben Tages nacheinander dran. Zwischen Fenstern hält die
+offene Seite eine Sperre des Browsers (Web Locks), die das Hintergrundsenden beachtet. Diese Sperre verhindert nur doppelte
+Kopien. Vor dem Überschreiben schützt allein die Revision. Web Locks gibt es nur über `localhost` und HTTPS, ohne sie bleibt
+es bei der Reihenfolge im Fenster und der Prüfung auf dem Server.
+
 ## Sicherung und Wiederherstellung
 
 - Stündlich, wenn sich etwas geändert hat, beim Beenden, vor jedem Versionswechsel und auf Knopfdruck: eine vollständige

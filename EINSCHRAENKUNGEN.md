@@ -30,12 +30,18 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
   Dateien vom Beta-Team.
 - **Docker aktualisierst du selbst.** Tagstep zeigt die Befehle, greift aber nicht auf Docker zu.
 - **Zurück mit einem Klick** geht nur, wenn das Setup der vorigen Version in Tagstep vorliegt (beim Laden aus der App
-  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 zurück auf beta.2 geht es deshalb nur mit dem alten Setup von Hand.
+  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Bei beta.3, beta.4 und beta.5 ist es gleich.
 - **Abgebrochenes Update:** Geht der PC genau während der Installation aus, startet Tagstep eventuell erst wieder,
   wenn du das Setup noch einmal ausführst. Deine Einträge sind davon nicht betroffen, siehe
   [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md#wenn-ein-update-abbricht).
 - **Windows-App nur auf diesem PC.** Laptop, Tablet oder Handy kommen nicht an die Windows-App heran. Dafür gibt es
   die Docker-Variante auf einem Server.
+- **iPhone und iPad:** Safari ist noch nicht auf einem echten Gerät getestet, nur in einer Nachbildung. Vor allem das Schreiben
+  mit der Bildschirmtastatur und die Aktionen am Codeblock sind dort ungeprüft. Rückmeldungen sind willkommen.
+- **JavaScript, das nie fertig wird:** Endlose Schleifen in der Vorschau bricht Tagstep ab. Anderen Code, der hängt (etwa ein
+  ungünstiger regulärer Ausdruck), nimmt Tagstep nach einigen Sekunden aus der Seite, und du kannst weiterschreiben. Der Browser rechnet im
+  Hintergrund aber weiter, bis du die Seite neu lädst oder den Tab schließt. So lange startet neuer JavaScript-Code eventuell
+  nicht. In einem zweiten Tab steht dann fälschlich, es fehle die Verbindung.
 - **Microsoft Edge** wird für das App-Fenster gebraucht. Ohne Edge öffnet Tagstep den Standardbrowser.
 - **Eine Installation pro Windows-Benutzer.** Mehrere Benutzerkonten am PC haben getrennte Daten.
 - **Die Datenbank muss auf der lokalen Festplatte liegen**, nicht auf einem Netzlaufwerk. Ein NAS oder USB-Laufwerk
