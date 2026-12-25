@@ -5,6 +5,10 @@ data-*/
 import/
 test-results/
 *.log
+# private settings, the templates (docker/.env.example) stay in Git
+.env
+.env.*
+!.env*.example
 .lernpilot-installed
 .lernpilot-production
 start-fehler.txt

@@ -24,6 +24,7 @@ body:
         - Docker Desktop auf Windows
         - Docker auf Server oder NAS (Intel/AMD)
         - Docker auf Server oder NAS (ARM, z. B. Raspberry Pi)
+        - Aus dem Quellcode
     validations:
       required: true
   - type: input

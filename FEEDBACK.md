@@ -32,7 +32,7 @@ erfahre ich nur von dir.
 
 ## Was in eine gute Fehlermeldung gehört
 
-1. Version (*Einstellungen*, ganz unten) und Variante: Windows-App oder Docker (Intel/AMD oder ARM)
+1. Version (*Einstellungen*, ganz unten) und Variante: Windows-App, Docker (Intel/AMD oder ARM) oder aus dem Quellcode
 2. Was du getan hast, Schritt für Schritt
 3. Was passiert ist, und was du erwartet hättest
 4. Passiert es jedes Mal?
