@@ -51,7 +51,7 @@ export function prepareRelease(o) {
   const setupSha = sums.get(setup);
 
   const log = readFileSync(o.sandboxLog, 'utf8');
-  if (!new RegExp(`PAKET ${setup.replace(/[.]/g, '\\.')} SHA256 ${setupSha}`).test(log))
+  if (!log.includes(`PAKET ${setup} SHA256 ${setupSha}`))
     fail('Das Sandbox-Ergebnis gehört nicht zu genau diesem Setup (Prüfsumme fehlt oder weicht ab).');
   if (!/FERTIG, Fehler: 0\s*$/.test(log.trim())) fail('Der Sandbox-Test ist nicht fehlerfrei durchgelaufen.');
 

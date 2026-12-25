@@ -326,9 +326,12 @@ describe('Dateien', () => {
     expect(g.statusCode).toBe(200);
     expect(g.headers['content-type']).toBe('image/png');
     expect(g.rawPayload.equals(PNG)).toBe(true);
-    expect((await app.inject({ method: 'GET', url: '/files/..%2F..%2Flernpilot.db', headers: h })).statusCode).toBe(
-      404,
-    );
+    for (const name of ['..%2F..%2Flernpilot.db', '..%5Cbild.png', pngName + '%2F..%2Fbild.png']) {
+      const url = '/files/' + name;
+      expect((await app.inject({ method: 'GET', url, headers: h })).statusCode).toBe(404);
+      const type = { ...h, 'content-type': 'image/png' };
+      expect((await app.inject({ method: 'PUT', url, headers: type, payload: PNG })).statusCode).toBe(400);
+    }
   });
 });
 

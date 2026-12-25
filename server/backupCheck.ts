@@ -178,7 +178,7 @@ export type SnapshotInfo = {
 
 const SNAPSHOT = /^lernpilot-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)(\.\d{3})?Z(?:-vor-(.+))?\.sqlite$/;
 
-export function snapshotInfo(dir: string, name: string): SnapshotInfo | null {
+function snapshotInfo(dir: string, name: string): SnapshotInfo | null {
   const m = SNAPSHOT.exec(name);
   if (!m) return null;
   const t = Date.parse(`${m[1]}:${m[2]}:${m[3]}${m[4] ?? ''}Z`);
