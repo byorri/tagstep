@@ -7,7 +7,7 @@
 //   - it says so when Windows deleted shadow copies meanwhile; that also happens with enough free space, when more
 //     was overwritten than the limit set for them holds.
 // Any other heavy command, such as loading images into Docker:
-//   node tools/package/platz.mjs <GB it needs> <command> [arguments]
+//   node tools/package/platz.mjs <GB it needs> <command> [arguments]      npm and other scripts: cmd /c npm …
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +37,24 @@ export function freeSpace(dir = process.cwd()) {
 
 /** Stops everything in WSL: ending wsl.exe alone does not end what it started there. */
 export const stopWsl = () => spawnSync('wsl.exe', ['--shutdown'], { stdio: 'ignore' });
+
+/** The ids of the running Windows sandboxes. Their processes say less: they also stay without an open one. */
+export function sandboxes() {
+  const { error, stdout } = spawnSync('wsb.exe', ['list'], { encoding: 'utf8' });
+  if (error) throw error;
+  return stdout.match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/gi) ?? [];
+}
+
+/** Closes them; a sandbox does not belong to the process that opened it. */
+export function closeSandbox() {
+  let ids = [];
+  try {
+    ids = sandboxes();
+  } catch {
+    // no wsb.exe, so no sandbox
+  }
+  for (const id of ids) spawnSync('wsb.exe', ['stop', '--id', id], { stdio: 'ignore' });
+}
 
 /** How often Windows deleted shadow copies since then, from the event log; undefined where it cannot be read. */
 function lostCopies(since) {
@@ -139,8 +157,11 @@ export async function withSpace(need, onStop) {
 if (import.meta.main) {
   const [need, command, ...args] = process.argv.slice(2);
   if (!(Number(need) > 0) || !command) throw new Error('node tools/package/platz.mjs <GB> <Befehl> [Argumente]');
-  await withSpace(Number(need), stopWsl);
+  await withSpace(Number(need), () => {
+    closeSandbox();
+    stopWsl();
+  });
   const { status, error } = spawnSync(command, args, { stdio: 'inherit' });
-  if (error) throw error;
+  if (error) console.error(`${command} ließ sich nicht starten (${error.code}). Skripte wie npm unter Windows so: cmd /c npm …`);
   process.exit(status ?? 1);
 }

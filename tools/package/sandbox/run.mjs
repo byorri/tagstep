@@ -9,12 +9,12 @@
 // Writes release/sandbox/test.wsb (host paths are only known here) and opens it through explorer.exe, so the sandbox
 // does not belong to the calling process. Waits until the sandbox has shut down and ends with 0 when no step failed;
 // results: release/sandbox/out/ergebnis.txt. When disk space runs short, or on Ctrl+C, the sandbox is closed.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { withSpace } from '../platz.mjs';
+import { closeSandbox, sandboxes, withSpace } from '../platz.mjs';
 import { setupScript } from '../setup-script.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -23,11 +23,6 @@ const release = process.env.LERNPILOT_RELEASE ?? join(ROOT, 'release');
 const out = join(release, 'sandbox', 'out');
 const change = process.argv[2] === '--kanalwechsel' ? process.argv.slice(3) : undefined;
 if (change && change.length < 2) throw new Error('--kanalwechsel <altes Setup> <neues Setup> [Ordner des Manifests]');
-// the ids of the running sandboxes; the process names also stay without an open one
-const sandboxes = () => execFileSync('wsb.exe', ['list'], { encoding: 'utf8' }).match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/gi) ?? [];
-const closeSandbox = () => {
-  for (const id of sandboxes()) spawnSync('wsb.exe', ['stop', '--id', id], { stdio: 'ignore' });
-};
 if (sandboxes().length) throw new Error('Es läuft schon eine Windows-Sandbox; erst schließen');
 await withSpace(3, closeSandbox);
 for (const signal of ['SIGINT', 'SIGHUP']) {
