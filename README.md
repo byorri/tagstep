@@ -36,7 +36,8 @@ Bis Version 0.7.0-beta.3 hieß die App LernPilot. Einige technische Namen erinne
 - **Ohne Verbindung arbeiten:** Änderungen liegen sofort im Browser und werden später gesendet. Ändern zwei Geräte
   denselben Tag, bleiben beide Fassungen erhalten.
 - **Sichern und mitnehmen:** stündliche Sicherung bei Änderungen, auch auf USB oder NAS. Export als PDF über den Druck, als
-  Markdown mit Bildern oder als vollständige Sicherungsdatei.
+  Markdown mit Bildern oder als vollständige Sicherungsdatei. Fehlt eine Sicherung, steht das neben dem Speicherstand.
+- **Fehler melden:** ein Fehlerbericht, dessen ganzen Text du vorher siehst und selbst weitergibst. Tagstep sendet nichts.
 
 | Live-Vorschau neben dem Code | Spielwiese | Markierungen im Bild |
 | --- | --- | --- |
@@ -128,7 +129,7 @@ Beiträge zu diesem Repository, nicht deine Rechte aus der Lizenz.
 Konzept, Anforderungen und gestalterische Entscheidungen stammen von Orhan Eren.
 Bei der technischen Umsetzung, den Tests und der Dokumentation kommt umfangreiche KI-Unterstützung zum Einsatz.
 
-Entwicklerwebsite: [byorri.dev](https://byorri.dev)
+<a href="https://byorri.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/byorri-dunkel.svg"><img src="docs/bilder/byorri-hell.svg" alt="byorri., Entwicklerwebsite" height="20"></picture></a>
 
 ## Lizenz
 

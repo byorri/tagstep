@@ -11,11 +11,13 @@ import { PRODUCT } from '../shared/product.ts';
 import { checkSession, SESSION_COOKIE } from './auth.ts';
 import type { Config } from './config.ts';
 import { CONTROL_ROUTE, type Control, registerControlRoute } from './control.ts';
+import { noteError } from './errorLog.ts';
 import { MAX_FILE_BYTES } from './files.ts';
 import { registerDayRoutes } from './routes/days.ts';
 import { registerFileRoutes } from './routes/files.ts';
 import { registerOperationRoutes } from './routes/operations.ts';
 import { registerPreferenceRoutes } from './routes/preferences.ts';
+import { registerReportRoutes } from './routes/report.ts';
 import { registerRestoreRoutes } from './routes/restore.ts';
 import { registerReviewRoutes } from './routes/review.ts';
 import { registerSessionRoutes } from './routes/session.ts';
@@ -101,9 +103,9 @@ export async function buildApp(
       return reply.code(401).send({ error: 'Bitte anmelden' });
   });
 
-  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+  app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
     const code = err.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
-    if (code >= 500) app.log.error(err);
+    if (code >= 500) noteError(cfg.home, 'Server', err, `${req.method} ${req.routeOptions.url ?? '?'}`);
     reply.code(code).send({ error: code >= 500 ? 'Interner Fehler' : err.message });
   });
 
@@ -114,6 +116,7 @@ export async function buildApp(
   registerReviewRoutes(app, db);
   registerPreferenceRoutes(app, db);
   registerOperationRoutes(app, db, cfg);
+  registerReportRoutes(app, db, cfg);
   registerRestoreRoutes(app, db, cfg);
   registerControlRoute(app, opts.control);
   const updates = new Updates({

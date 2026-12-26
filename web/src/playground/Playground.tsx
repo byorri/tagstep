@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon.tsx';
 import { StableLabel } from '../components/StableLabel.tsx';
 import { FormatterUnavailable, formatCode } from '../editor/formatCode.ts';
 import { copyText } from '../lib/clipboard.ts';
+import { saveFile } from '../lib/download.ts';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor.tsx';
 import { errorHint } from './errorHints.ts';
 import type { ApplyResult, PlaygroundFile } from './files.ts';
@@ -145,13 +146,9 @@ export function Playground({ title, files: initial, start, onApply, onClose }: P
 
   const download = () => {
     const doc = composeDocument(toSources(files), { scripts: true });
-    const url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(title || 'beispiel').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '') || 'beispiel'}.html`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNote(`Gespeichert als ${a.download}: eine Datei mit HTML, CSS und JavaScript`);
+    const name = `${(title || 'beispiel').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '') || 'beispiel'}.html`;
+    saveFile(name, doc, 'text/html');
+    setNote(`Gespeichert als ${name}: eine Datei mit HTML, CSS und JavaScript`);
   };
 
   const openApply = () => {
@@ -325,7 +322,11 @@ export function Playground({ title, files: initial, start, onApply, onClose }: P
               <button
                 type="button"
                 className="lp-btn lp-btn--ghost lp-btn--small"
-                onClick={() => void copyText(file.code).then(() => setNote(`${file.label} kopiert`))}
+                onClick={() =>
+                  void copyText(file.code).then((ok) =>
+                    setNote(ok ? `${file.label} kopiert` : 'Kopieren hat nicht geklappt'),
+                  )
+                }
               >
                 <Icon name="copy" size={16} />
                 Kopieren

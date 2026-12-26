@@ -16,8 +16,13 @@ export type SyncState = {
   savedAt: number | null;
   notice: Notice | null;
   error?: string;
-  localFailed?: boolean;
+  /** Is the newest text in this browser's own store? 'folgt': within a second, 'abgelehnt': refused, 'leer': nothing of this day. */
+  onDevice: 'ja' | 'folgt' | 'abgelehnt' | 'leer';
+  /** Changes the server has not confirmed. */
+  unsent: boolean;
 };
+
+export const LOADING: SyncState = { status: 'laden', savedAt: null, notice: null, onDevice: 'leer', unsent: false };
 
 const SAVE_DELAY = 900;
 const DRAFT_DELAY = 250;
@@ -65,6 +70,9 @@ function unlessOpen(date: string, act: () => Promise<boolean>): Promise<boolean>
   return navigator.locks.request(lockName(date), { ifAvailable: true }, (lock) => (lock ? act() : false));
 }
 
+/** The days with a page, and days already left whose text neither the browser nor the server took: only this window has it. */
+export const openDays = new Set<DaySync>();
+
 /**
  * Keeps one day page in sync:
  * every change goes to IndexedDB within ~250 ms (survives reload, crash, closed tab),
@@ -75,7 +83,9 @@ export class DaySync {
   revision = 0;
   doc: unknown[] = [];
   meta: Record<string, unknown> = {};
-  state: SyncState = { status: 'laden', savedAt: null, notice: null };
+  /** What the server holds, for the error page; null while this device cannot know. */
+  savedDoc: unknown[] | null = null;
+  state = LOADING;
   private seq = 0;
   /** Format of `doc`: lower when it came from a draft an older app wrote, which must not replace the day. */
   private format = DOC_FORMAT;
@@ -86,7 +96,7 @@ export class DaySync {
   private saveSince = 0;
   private inflight: Promise<void> | null = null;
   private retryDelay = 2000;
-  private disposed = false;
+  disposed = false;
   private release = () => {};
 
   date: string;
@@ -104,7 +114,7 @@ export class DaySync {
   }
 
   private set(patch: Partial<SyncState>) {
-    this.state = { ...this.state, ...patch };
+    this.state = { ...this.state, ...patch, unsent: this.dirty };
     if (!this.disposed) this.onState(this.state);
   }
 
@@ -114,13 +124,19 @@ export class DaySync {
 
   load(): Promise<{ doc: unknown[]; meta: Record<string, unknown> }> {
     this.release = markOpen(this.date);
+    openDays.add(this);
     return inTurn(this.date, () => this.loadNow());
   }
 
   private async loadNow(): Promise<{ doc: unknown[]; meta: Record<string, unknown> }> {
     // left again before its turn came: whatever waits on this device is sent in the background
     if (this.disposed) return { doc: this.doc, meta: this.meta };
-    const local = await drafts.get(this.date).catch(() => undefined);
+    const left = [...openDays].find((d) => d !== this && d.date === this.date && d.disposed && d.atRisk);
+    if (left) {
+      openDays.delete(left);
+      this.set({ onDevice: 'abgelehnt' });
+    }
+    const local = left ? left.draft() : await drafts.get(this.date).catch(() => undefined);
     let server: DayData | null = null;
     try {
       server = await api<DayData>(`/api/days/${this.date}`);
@@ -137,25 +153,30 @@ export class DaySync {
       this.doc = local?.doc ?? [];
       this.meta = local?.meta ?? {};
       if (local?.dirty) this.seq = 1;
+      else if (local) this.savedDoc = local.doc;
       this.set({
+        onDevice: left ? 'abgelehnt' : local ? 'ja' : 'leer',
         status: local?.dirty ? 'offline' : this.state.status === 'abgemeldet' ? 'abgemeldet' : 'offline',
         notice: {
           kind: 'offline-geladen',
-          text: local
-            ? 'Keine Verbindung: du siehst den zuletzt auf diesem Gerät gespeicherten Stand. Änderungen werden nachgereicht.'
-            : 'Keine Verbindung: dieser Tag ist auf diesem Gerät nicht gespeichert. Was du schreibst, wird nachgereicht.',
+          text: left
+            ? 'Keine Verbindung: du siehst deinen Text aus diesem Fenster. Änderungen werden nachgereicht.'
+            : local
+              ? 'Keine Verbindung: du siehst den zuletzt auf diesem Gerät gespeicherten Stand. Änderungen werden nachgereicht.'
+              : 'Keine Verbindung: dieser Tag ist auf diesem Gerät nicht gespeichert. Was du schreibst, wird nachgereicht.',
         },
       });
       if (local?.dirty) this.scheduleSave(3000);
       return { doc: this.doc, meta: this.meta };
     }
+    this.savedDoc = server.doc;
     if (local?.dirty && local.baseRevision === server.revision && local.format === DOC_FORMAT) {
       // unsent changes from last time (closed tab, crash, offline): continue with them and send them now
       this.revision = server.revision;
       this.doc = local.doc;
       this.meta = local.meta;
       this.seq = 1;
-      this.set({ status: 'ungespeichert' });
+      this.set({ status: 'ungespeichert', onDevice: left ? 'abgelehnt' : 'ja' });
       this.scheduleSave(200);
       return { doc: this.doc, meta: this.meta };
     }
@@ -170,7 +191,11 @@ export class DaySync {
         this.doc = local.doc;
         this.meta = local.meta;
         this.seq = 1;
-        this.set({ status: 'fehler', error: 'Konfliktkopie konnte nicht angelegt werden, neuer Versuch folgt' });
+        this.set({
+          status: 'fehler',
+          error: 'Konfliktkopie konnte nicht angelegt werden, neuer Versuch folgt',
+          onDevice: left ? 'abgelehnt' : 'ja',
+        });
         this.scheduleSave(this.retryDelay);
         return { doc: this.doc, meta: this.meta };
       }
@@ -185,7 +210,7 @@ export class DaySync {
     this.format = DOC_FORMAT;
     this.doc = server.doc;
     this.meta = server.meta ?? {};
-    await drafts
+    const kept = await drafts
       .put({
         date: this.date,
         baseRevision: this.revision,
@@ -195,8 +220,12 @@ export class DaySync {
         changedAt: Date.now(),
         format: DOC_FORMAT,
       })
-      .catch(() => {});
-    this.set({ status: 'gespeichert', savedAt: server.updatedAt ? Date.parse(server.updatedAt) : null });
+      .then(
+        () => 'ja' as const,
+        () => 'leer' as const,
+      );
+    const savedAt = server.updatedAt ? Date.parse(server.updatedAt) : null;
+    this.set({ status: 'gespeichert', savedAt, onDevice: kept });
     return { doc: this.doc, meta: this.meta };
   }
 
@@ -204,7 +233,12 @@ export class DaySync {
     this.doc = doc;
     this.meta = meta;
     this.seq++;
-    if (this.state.status !== 'offline' && this.state.status !== 'abgemeldet') this.set({ status: 'ungespeichert' });
+    const { status, onDevice } = this.state;
+    this.set({
+      status: status === 'offline' || status === 'abgemeldet' ? status : 'ungespeichert',
+      // refused stays refused until the store takes something again
+      onDevice: onDevice === 'abgelehnt' ? onDevice : 'folgt',
+    });
     const now = Date.now();
     if (this.draftTimer === undefined) this.draftSince = now;
     if (now - this.draftSince < DRAFT_MAX_WAIT) {
@@ -215,10 +249,8 @@ export class DaySync {
     if (now - this.saveSince < SAVE_MAX_WAIT) this.scheduleSave(SAVE_DELAY);
   }
 
-  private writeDraft(): Promise<void> {
-    window.clearTimeout(this.draftTimer);
-    this.draftTimer = undefined;
-    const d: Draft = {
+  private draft(): Draft {
+    return {
       date: this.date,
       baseRevision: this.revision,
       doc: this.doc,
@@ -227,20 +259,25 @@ export class DaySync {
       changedAt: Date.now(),
       format: this.format,
     };
-    return drafts.put(d).then(
-      () => {
-        if (this.state.localFailed) this.set({ localFailed: false });
-      },
-      () => {
-        // IndexedDB full or blocked: the text now only lives in this tab; say so (and warn before closing, see DayView)
-        if (!this.state.localFailed) this.set({ localFailed: true });
-      },
+  }
+
+  private writeDraft(): Promise<void> {
+    window.clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
+    const seq = this.seq;
+    const result = (onDevice: SyncState['onDevice']) => {
+      if (this.state.onDevice !== onDevice) this.set({ onDevice });
+    };
+    return drafts.put(this.draft()).then(
+      () => result(seq === this.seq ? 'ja' : 'folgt'),
+      // IndexedDB full or blocked: the text now only lives in this tab; say so (and warn before closing, see DayView)
+      () => result('abgelehnt'),
     );
   }
 
   /** True while there are changes that would be lost if this tab closed now. */
   get atRisk() {
-    return this.dirty && (this.draftPending || !!this.state.localFailed);
+    return this.dirty && this.state.onDevice !== 'ja';
   }
 
   private copyToServer(baseRevision: number, doc: unknown[], meta: Record<string, unknown>): Promise<boolean> {
@@ -287,12 +324,14 @@ export class DaySync {
     const meta = this.meta;
     this.set({ status: 'speichert' });
     try {
-      await flushUploads();
+      // a browser store that is blocked must not keep the text from the server
+      await flushUploads().catch(() => {});
       const r = await api<{ revision: number }>(`/api/days/${this.date}`, {
         method: 'PUT',
         json: { baseRevision: this.revision, doc, meta, format: this.format },
       });
       this.revision = r.revision;
+      this.savedDoc = doc;
       this.savedSeq = seqAtSend;
       this.retryDelay = 2000;
       await this.writeDraft();
@@ -326,6 +365,7 @@ export class DaySync {
         this.revision = current.revision;
         this.format = DOC_FORMAT;
         this.doc = current.doc;
+        this.savedDoc = current.doc;
         this.meta = current.meta ?? {};
         this.savedSeq = this.seq;
         await this.writeDraft();
@@ -359,9 +399,19 @@ export class DaySync {
     if (this.dirty || this.inflight || this.disposed) return;
     try {
       const server = await api<DayData>(`/api/days/${this.date}`);
-      if (this.dirty || this.inflight || server.revision === this.revision) return;
+      if (this.dirty || this.inflight) return;
+      if (server.revision === this.revision) {
+        // the server is back and has what is shown here
+        if (this.state.status === 'offline') {
+          const savedAt = server.updatedAt ? Date.parse(server.updatedAt) : null;
+          const { notice } = this.state;
+          this.set({ status: 'gespeichert', savedAt, notice: notice?.kind === 'offline-geladen' ? null : notice });
+        }
+        return;
+      }
       this.revision = server.revision;
       this.doc = server.doc;
+      this.savedDoc = server.doc;
       this.meta = server.meta ?? {};
       await this.writeDraft();
       this.applyRemote(this.doc, this.meta);
@@ -370,8 +420,10 @@ export class DaySync {
         savedAt: server.updatedAt ? Date.parse(server.updatedAt) : Date.now(),
         notice: { kind: 'aktualisiert', text: 'Auf einem anderen Gerät geändert und neu geladen.' },
       });
-    } catch {
-      /* next poll */
+    } catch (e) {
+      // the only sign of "offline" is the own server: the browser also says so on a PC without network that runs it itself
+      const gone = e instanceof ApiError && e.status === 0;
+      if (gone && !this.dirty && !this.inflight && this.state.status === 'gespeichert') this.set({ status: 'offline' });
     }
   }
 
@@ -384,14 +436,23 @@ export class DaySync {
     window.clearTimeout(this.saveTimer);
     if (this.draftPending) void this.writeDraft();
     // unsent changes are in IndexedDB now; send them in the background, the next load() waits for that
-    void inTurn(this.date, () => this.save())
+    void this.sendLast();
+  }
+
+  /** After the page is gone. What neither the browser nor the server took stays in openDays, for the next try. */
+  sendLast(): Promise<void> {
+    return inTurn(this.date, () => this.save())
       .catch(() => {})
-      .finally(() => this.release());
+      .then(() => {
+        this.release();
+        if (!this.atRisk) openDays.delete(this);
+      });
   }
 }
 
 /** Sends unsent drafts of other days (e.g. written offline yesterday, never reopened). */
 export async function syncOtherDrafts(except: string | null): Promise<number> {
+  for (const day of openDays) if (day.disposed && day.atRisk) await day.sendLast();
   let left = 0;
   let list: Draft[] = [];
   try {

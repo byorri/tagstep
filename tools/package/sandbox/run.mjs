@@ -1,6 +1,7 @@
 // Starts the install test in Windows Sandbox: node tools/package/sandbox/run.mjs [old-setup new-setup]
 // (setups from release/ or LERNPILOT_RELEASE); with --update the update test of test-update.ps1 instead, on the
 // packages of update-testpakete.mjs: LERNPILOT_RELEASE=release/update-test/pkg node tools/package/sandbox/run.mjs --update
+// with --fenster [setup] the setup page by page and the app window with hung scripts (test-fenster.ps1)
 // Writes release/sandbox/test.wsb (host paths are only known here) and opens it through explorer.exe, so the sandbox
 // does not belong to the calling process. Results: release/sandbox/out/ergebnis.txt; the sandbox shuts down at the end.
 import { execFileSync } from 'node:child_process';
@@ -14,10 +15,10 @@ const release = process.env.LERNPILOT_RELEASE ?? join(ROOT, 'release');
 const out = join(release, 'sandbox', 'out');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-const update = process.argv[2] === '--update';
-const [oldSetup, newSetup] = update ? [] : process.argv.slice(2);
-const script = update ? 'test-update.ps1' : 'test-install.ps1';
-const params = oldSetup && newSetup ? ` -Old ${oldSetup} -New ${newSetup}` : '';
+const special = { '--update': 'test-update.ps1', '--fenster': 'test-fenster.ps1' }[process.argv[2]];
+const [oldSetup, newSetup] = process.argv.slice(2);
+const script = special ?? 'test-install.ps1';
+const params = !newSetup || script === 'test-update.ps1' ? '' : special ? ` -New ${newSetup}` : ` -Old ${oldSetup} -New ${newSetup}`;
 mkdirSync(join(release, 'sandbox'), { recursive: true });
 const wsb = join(release, 'sandbox', 'test.wsb');
 writeFileSync(

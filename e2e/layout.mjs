@@ -2,8 +2,9 @@
 // Takes screenshots and measures what the eye would notice: horizontal scrolling, a toolbar that does not fit,
 // a sidebar that needs its own scrollbar, how far down the note starts.
 //
-//   node e2e/layout.mjs <baseUrl> <outDir> [--assert]
+//   node e2e/layout.mjs <baseUrl> <outDir> [--assert] [--sizes=<regex>]
 //
+// --sizes: only these window sizes, to run parts at the same time (each on a server and data folder of its own).
 // The server must already run and use a throwaway data folder (setup is done here, on localhost).
 // With --assert it fails when a page or dialog scrolls sideways, the editor toolbar is cut off, or the day header
 // moves while the save state changes (saved, unsent, saving, offline, saved again).
@@ -18,6 +19,7 @@ const [base = 'http://localhost:8441', out = 'test-results/layout'] = process.ar
   .slice(2)
   .filter((a) => !a.startsWith('--'));
 const ASSERT = process.argv.includes('--assert');
+const ONLY = new RegExp(process.argv.find((a) => a.startsWith('--sizes='))?.slice(8) ?? '');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const AXE = readFileSync(join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8');
 /** accessibility is checked once per page and theme, at a common laptop size */
@@ -50,6 +52,45 @@ const PAGES = [
   // 0.6: code beside its live preview, and the playground over the day
   { name: 'vorschau', hash: '#/tag/2026-11-10' },
   { name: 'spielwiese', hash: '#/tag/2026-11-10', playground: true },
+  // a backup target that failed for two days; `before` runs ahead of the page, `open` once it stands
+  {
+    name: 'sicherungshinweis',
+    hash: '#/tag/2026-12-15',
+    before: (page) =>
+      page.route('**/api/status', (route) => {
+        const at = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+        const path = 'E:\\Sicherungen\\Tagstep-Sicherung';
+        const backups = [
+          { target: 'lokal', ok: true, at: at(1), lastOk: at(1) },
+          { target: path, ok: false, at: at(1), lastOk: at(50), error: 'ENOENT: no such file or directory' },
+        ];
+        return route.fulfill({ json: { backups, backupTargets: [{ path }] } });
+      }),
+    open: async (page) => {
+      await page.locator('.lp-backuphint__btn').click();
+      await page.locator('.lp-backuphint__panel').waitFor();
+    },
+    after: (page) => page.unroute('**/api/status'),
+  },
+  // a day that cannot be drawn, with a change the server does not have
+  {
+    name: 'fehlerseite',
+    hash: '#/tag/2026-11-12',
+    before: (page) => page.route('**/api/days/2026-11-12', (route) => route.abort()),
+    open: async (page) => {
+      await page.locator('.lp-editor .bn-editor').click();
+      await page.keyboard.type('Nur auf diesem Gerät. '.repeat(12));
+      await page.evaluate(() => {
+        const banner = document.querySelector('.lp-day .lp-banner:has([aria-label="Hinweis schließen"])');
+        const font = document.createElement('font');
+        banner.replaceWith(font);
+        font.append(banner);
+      });
+      await page.getByRole('button', { name: 'Hinweis schließen' }).click();
+      await page.locator('.lp-fail__where[data-where="device"]').waitFor();
+    },
+    after: (page) => page.unroute('**/api/days/2026-11-12'),
+  },
 ];
 const THEMES = ['dunkel', 'hell'];
 /** opened over the day page; `open` runs in the page */
@@ -83,6 +124,14 @@ const DIALOGS = [
       await page.locator('dialog[open] .lp-snap').first().waitFor();
       await page.locator('dialog[open]').getByRole('button', { name: 'Prüfen', exact: true }).click();
       await page.locator('dialog[open] .lp-checks').waitFor();
+    },
+  },
+  {
+    name: 'fehlerbericht',
+    hash: '#/einstellungen',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Fehlerbericht', exact: true }).click();
+      await page.locator('dialog[open] section[aria-busy="false"]').waitFor();
     },
   },
 ];
@@ -191,7 +240,7 @@ async function headerStability(ctx, page) {
   };
 }
 
-for (const size of SIZES) {
+for (const size of SIZES.filter((s) => ONLY.test(s.name))) {
   for (const theme of THEMES) {
     const ctx = await browser.newContext({
       viewport: { width: size.width, height: size.height },
@@ -209,6 +258,7 @@ for (const size of SIZES) {
     if (!seeded) seeded = await seedPreviewDay(ctx, origin);
     const page = await ctx.newPage();
     for (const p of PAGES) {
+      await p.before?.(page);
       await page.goto(base + '/' + p.hash);
       await page.waitForLoadState('networkidle');
       await page.waitForTimeout(p.name.startsWith('tag') || p.name === 'vorschau' ? 900 : 300);
@@ -216,6 +266,10 @@ for (const size of SIZES) {
         await page.locator('.lp-preview').getByRole('button', { name: 'Ausprobieren' }).click();
         await page.locator('.lp-playground .cm-content').first().waitFor();
         await page.waitForTimeout(600);
+      }
+      if (p.open) {
+        await p.open(page);
+        await page.waitForTimeout(300);
       }
       const m = await page.evaluate(() => {
         const q = (s) => document.querySelector(s);
@@ -254,6 +308,7 @@ for (const size of SIZES) {
       const file = `${size.name}_${theme}_${p.name}.png`;
       await page.screenshot({ path: join(out, file) });
       rows.push({ size: size.name, theme, page: p.name, ...m, file });
+      await p.after?.(page);
     }
     for (const d of DIALOGS) {
       await page.goto(base + '/' + (d.hash ?? '#/tag/2026-12-14'));

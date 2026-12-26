@@ -18,10 +18,12 @@ SHIPPED_ICONS.add('tagstep.ico'); // for the shortcuts
 /** What the app itself is made of (outside app/node_modules). */
 const OWN_FILE_EXT = new Set(['.js', '.mjs', '.ts', '.json', '.css', '.html', '.txt', '.webmanifest', '.woff', '.woff2', '.exe']);
 
-/** Said in public on purpose: the copyright notice and the source repository. The owner's name stands nowhere else. */
+/** Said in public on purpose: the copyright notice, the source repository and the contact address. The owner's name stands nowhere else. */
 const PRODUCT = JSON.parse(readFileSync(new URL('../../product.json', import.meta.url), 'utf8'));
-const withoutNotice = (text) =>
-  [PRODUCT.copyright, PRODUCT.release.sourceRepository].reduce((t, said) => t.replaceAll(said, ''), text);
+// whole address only: x + contact is somebody else's. Older versions, which update-testpakete.mjs builds with this check, name none.
+const CONTACT = PRODUCT.contact && new RegExp(`(?<![\\w.+-])${PRODUCT.contact.replaceAll('.', '\\.')}(?![\\w-])`, 'g');
+export const withoutNotice = (text) =>
+  [PRODUCT.copyright, PRODUCT.release.sourceRepository, ...(CONTACT ? [CONTACT] : [])].reduce((t, said) => t.replaceAll(said, ''), text);
 
 let known;
 /** Patterns for this PC, its user and the git identity, plus Tailscale names and private addresses. */

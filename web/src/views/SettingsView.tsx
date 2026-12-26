@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { APP_NAME, PRODUCT, RELEASES_URL, SOURCE_URL } from '../../../shared/product.ts';
+import { APP_NAME } from '../../../shared/product.ts';
 import { api } from '../api.ts';
 import { Icon } from '../components/Icon.tsx';
 import { type ThemeSetting, WIDTH_LABELS, type WidthSetting } from '../lib/theme.ts';
 import { CodeLanguageSettings } from './CodeLanguageSettings.tsx';
+import { AboutSection } from './settings/AboutSection.tsx';
 import { BackupSettings, type Status } from './settings/BackupSettings.tsx';
 import { Setting, SettingsSection } from './settings/Setting.tsx';
 import { UpdateSettings } from './settings/UpdateSettings.tsx';
@@ -14,11 +15,12 @@ const SECTIONS = [
   ['einst-daten', 'Daten und Sicherung'],
   ['einst-zugang', 'Zugang und Sicherheit'],
   ['einst-ueber', 'Version und Updates'],
+  ['einst-info', `Über ${APP_NAME}`],
 ] as const;
 
 /**
- * Everything on one page, in five sections with a jump list (variant A of the 0.7.0-beta.2 design): one place to
- * look, nothing hidden on subpages. Each section says whom it applies to.
+ * Everything on one page, in six sections with a jump list (variant A of the 0.7.0-beta.2 design): one place to
+ * look, nothing hidden on subpages. Each section with settings says whom they apply to.
  */
 export function SettingsView({
   theme,
@@ -207,43 +209,14 @@ export function SettingsView({
             scope="Gilt für diese Installation. Updates installiert nur der Server-PC, nach deiner Bestätigung."
           >
             <UpdateSettings version={status?.version ?? version} deployment={status?.deployment} />
-            <Setting label="Hilfe und Feedback">
-              <div className="lp-row">
-                <button type="button" className="lp-btn" onClick={onHelp}>
-                  Tastenkürzel und Hilfe
-                </button>
-                {RELEASES_URL && (
-                  <a className="lp-btn" href={`${RELEASES_URL}/blob/main/FEEDBACK.md`} target="_blank" rel="noreferrer">
-                    Fehler oder Wunsch melden
-                  </a>
-                )}
-              </div>
-            </Setting>
-            <Setting label="Lizenzen">
-              <p>
-                {APP_NAME} {PRODUCT.copyright}. Freie Software unter der GNU Affero General Public License, Version 3 (
-                {PRODUCT.license}), ohne jede Gewährleistung. Du darfst sie unter den Bedingungen dieser Lizenz nutzen,
-                ändern und weitergeben.
-              </p>
-              <p>
-                <a href="/lizenz.txt" target="_blank" rel="noreferrer">
-                  Lizenztext
-                </a>
-                {SOURCE_URL && (
-                  <>
-                    {' · '}
-                    <a href={SOURCE_URL} target="_blank" rel="noreferrer">
-                      Quellcode
-                    </a>
-                  </>
-                )}
-                {' · '}
-                <a href="/lizenzen.txt" target="_blank" rel="noreferrer">
-                  Verwendete Open-Source-Bausteine
-                </a>
-              </p>
+            <Setting label="Hilfe">
+              <button type="button" className="lp-btn" onClick={onHelp}>
+                Tastenkürzel und Hilfe
+              </button>
             </Setting>
           </SettingsSection>
+
+          <AboutSection version={status?.version ?? version} />
         </div>
       </div>
     </div>

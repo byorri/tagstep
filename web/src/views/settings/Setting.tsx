@@ -24,7 +24,7 @@ export function Setting({
   );
 }
 
-/** A section of the settings page; `scope` says for whom it applies (this device, every device, the server). */
+/** A section of the settings page; `scope` says for whom its settings apply (this device, every device, the server). */
 export function SettingsSection({
   id,
   title,
@@ -33,7 +33,7 @@ export function SettingsSection({
 }: {
   id: string;
   title: string;
-  scope: string;
+  scope?: string;
   children: ReactNode;
 }) {
   return (
@@ -42,7 +42,7 @@ export function SettingsSection({
       <h2 id={`${id}-titel`} tabIndex={-1}>
         {title}
       </h2>
-      <p className="lp-help">{scope}</p>
+      {scope && <p className="lp-help">{scope}</p>}
       {children}
     </section>
   );

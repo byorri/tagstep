@@ -7,6 +7,7 @@ import { hasPassword } from './auth.ts';
 import { runBackups } from './backup.ts';
 import { type Config, defaultHome, loadConfig, refuseProductionPort } from './config.ts';
 import { openDb, pruneRevisions } from './db.ts';
+import { noteError } from './errorLog.ts';
 import { acquireLock, inside, redirectedHome, releaseLock } from './instance.ts';
 import { choosePort } from './port.ts';
 import { newSetupCode } from './setupCode.ts';
@@ -89,7 +90,7 @@ if (process.env.LERNPILOT_PORT === 'auto')
   });
 // a server nobody reaches at localhost (Docker) is set up from another device with a code from its log
 const setupCode = !hasPassword(db) && deployment === 'docker' ? newSetupCode(cfg.home) : undefined;
-let stop: () => Promise<void> = async () => {};
+let stop: (closeMs?: number, copyMs?: number) => Promise<void> = async () => {};
 const app = await buildApp(db, cfg, {
   logger: false,
   setupCode,
@@ -98,6 +99,9 @@ const app = await buildApp(db, cfg, {
   updates: fromStarter ? { signalStarter: (line) => console.log(line) } : undefined,
 });
 
+// only notes it: Node still ends the process as before
+process.on('uncaughtExceptionMonitor', (e) => noteError(cfg.home, 'Server', e));
+
 const backup = async () => {
   try {
     const r = await runBackups(db, cfg.home, cfg.backupTargets);
@@ -105,7 +109,7 @@ const backup = async () => {
       for (const t of r)
         console.log(`[Sicherung] ${t.ok ? 'ok' : 'FEHLER'} ${t.target}${t.error ? ': ' + t.error : ''}`);
   } catch (e) {
-    console.error('[Sicherung] Fehler:', (e as Error).message);
+    noteError(cfg.home, 'Sicherung', e);
   }
 };
 
@@ -146,18 +150,20 @@ const timer = setInterval(() => {
 }, cfg.backupIntervalMinutes * 60_000);
 
 let stopping = false;
-stop = async () => {
+stop = async (closeMs = 5_000, copyMs = 20_000) => {
   if (stopping) return;
   stopping = true;
   clearInterval(timer);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  // open requests (a "Jetzt sichern" waiting for a slow share) get 5 s
-  await Promise.race([app.close(), wait(5_000)]);
-  // backup() writes the local snapshot synchronously first; the copy to extra targets gets at most 20 s
-  await Promise.race([backup(), wait(20_000)]);
+  // open requests: a "Jetzt sichern" may wait for a slow share
+  await Promise.race([app.close(), wait(closeMs)]);
+  // backup() writes the local snapshot synchronously first; only the copy to extra targets is cut short
+  await Promise.race([backup(), wait(copyMs)]);
   db.close();
   releaseLock(cfg.home);
   process.exit(0);
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+process.on('SIGINT', () => void stop());
+process.on('SIGTERM', () => void stop());
+// the console window was closed (installation from source): Windows ends the process after about 10 s
+process.on('SIGHUP', () => void stop(2_000, 5_000));

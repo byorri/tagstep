@@ -35,7 +35,7 @@ import { copyText } from '../../lib/clipboard.ts';
 import { PLAYGROUND_EVENT } from '../../lib/events.ts';
 import { useCurrentColorScheme } from '../../lib/theme.ts';
 import { type ApplyResult, type PlaygroundFile, playgroundFiles } from '../../playground/files.ts';
-import { warmSandbox } from '../../playground/warmSandbox.ts';
+import { warmSandbox } from '../../playground/sandboxProcess.ts';
 import { EditorToolbar } from './EditorToolbar.tsx';
 import { Lightbox, type LightboxImage } from './Lightbox.tsx';
 import { MarkEditor } from './MarkEditor.tsx';
@@ -384,8 +384,7 @@ export function DayEditor({
   const runBlockAction = async (target: ActiveBlock) => {
     if (target.type === 'image') return enlarge(imageOf(target.id));
     const b = editor.getBlock(target.id);
-    await copyText(b ? inlineText(b.content as never) : '');
-    setCopied(true);
+    setCopied(await copyText(b ? inlineText(b.content as never) : ''));
   };
 
   // only on request, and only the whole block at once, so Strg+Z takes it back in one step

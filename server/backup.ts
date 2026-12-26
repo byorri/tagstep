@@ -16,6 +16,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { APP_NAME } from '../shared/product.ts';
 import { externalImages, referencedFiles } from './backupCheck.ts';
 import { getSetting, SCHEMA_VERSION, setSetting } from './db.ts';
+import { noteError } from './errorLog.ts';
 import { filesDir, parseFileName, syncDir, syncFile } from './files.ts';
 
 export type BackupTargetResult = {
@@ -119,6 +120,7 @@ export function backupTo(
     prune(join(target, 'db'));
     return { target, ok: true, at, snapshot: name, filesCopied, missingFiles, externalImages: externalImages(db) };
   } catch (e) {
+    noteError(home, 'Sicherung', e);
     return { target, ok: false, at, error: (e as Error).message };
   }
 }
@@ -195,6 +197,7 @@ export async function copyBackupTo(
     await pruneAsync(join(target, 'db'));
     return { target, ok: true, at, snapshot: name, filesCopied };
   } catch (e) {
+    noteError(home, 'Sicherung', e);
     return { target, ok: false, at: new Date().toISOString(), error: (e as Error).message };
   }
 }

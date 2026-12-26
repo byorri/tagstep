@@ -31,6 +31,10 @@
   --color-on-accent: #ffffff;
   --color-accent-text: #0a5960;
 
+  /* the byorri. wordmark, colours of the brand package */
+  --byorri-by: #46525f;
+  --byorri-orri: #0f766e;
+
   --color-ok: #1d6b3a;
   --color-warn-bg: #fff1d6;
   --color-warn-fg: #7a4300;
@@ -114,6 +118,9 @@
   --color-accent-soft: #173a3d;
   --color-on-accent: #0d1a1c;
   --color-accent-text: #8fdce0;
+
+  --byorri-by: #bbc3cc;
+  --byorri-orri: #5eead4;
 
   --color-ok: #7ed79c;
   --color-warn-bg: #3a2a0e;

@@ -11,7 +11,7 @@ import {
 } from '../../../shared/document.ts';
 import { aboutNote, dueNote } from '../../../shared/markdown.ts';
 import { sectionOf } from '../../../shared/playground.ts';
-import { staticDocument } from '../playground/PreviewFrame.tsx';
+import { StaticFrame } from '../playground/PreviewFrame.tsx';
 import { KindIcon } from './Icon.tsx';
 import { MarkOverlay } from './Marks.tsx';
 
@@ -92,7 +92,7 @@ function One({ b, root }: { b: Block; root: Block[] }) {
         <>
           {sources.length > 0 && (
             <figure className="lp-doc__preview" style={height as CSSProperties}>
-              <iframe title="Live-Vorschau" sandbox="" srcDoc={staticDocument(sources)} referrerPolicy="no-referrer" />
+              <StaticFrame title="Live-Vorschau" sources={sources} />
               <figcaption>Live-Vorschau (ohne JavaScript)</figcaption>
             </figure>
           )}

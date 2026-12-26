@@ -11,5 +11,5 @@
 !scripts/restore.ts
 !scripts/healthcheck.mjs
 !tools/licenses.ts
-!tools/package/node-v24.22.3-LICENSE.txt
+!tools/package/node-v24.24.0-LICENSE.txt
 !tools/package/docker-basis/

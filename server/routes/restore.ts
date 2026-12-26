@@ -12,6 +12,7 @@ import { type BackupCheck, checkBackup, listSnapshots } from '../backupCheck.ts'
 import { extractBackupFile, workDir, writeBackupFile } from '../backupFile.ts';
 import type { Config } from '../config.ts';
 import { getSetting } from '../db.ts';
+import { noteError } from '../errorLog.ts';
 import { HttpError } from '../errors.ts';
 import { filesDir } from '../files.ts';
 import {
@@ -238,7 +239,7 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
   );
 
   // streamed like the export; the database copy is made and checked before the first byte goes out
-  app.get('/api/backup.zip', async (req, reply) => {
+  app.get('/api/backup.zip', async (_req, reply) => {
     await writeBackupFile(db, cfg.home, cfg.deployment, () => {
       reply.hijack();
       reply.raw.writeHead(200, {
@@ -251,7 +252,7 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
       if (!reply.raw.headersSent)
         throw new HttpError(503, `Die Sicherungsdatei ließ sich nicht erstellen: ${(e as Error).message}`);
       // after hijack nothing can answer any more; the cut-off download is the signal
-      req.log.error(e);
+      noteError(cfg.home, 'Server', e, 'GET /api/backup.zip');
     });
   });
 }

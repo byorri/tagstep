@@ -14,7 +14,7 @@ import { SOURCE_URL } from '../../shared/product.ts';
 import { mplArchive } from '../licenses.ts';
 import { contentList, sumsFor } from '../release/lib.mjs';
 import { buildMplSources } from './mpl-quellen.mjs';
-import { scan } from './privacy.mjs';
+import { scan, withoutNotice } from './privacy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (name) => {
@@ -26,6 +26,8 @@ const product = JSON.parse(readFileSync(join(ROOT, 'product.json'), 'utf8'));
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const NODE_LICENSE = join(ROOT, 'tools', 'package', `node-${process.version}-LICENSE.txt`);
 const ICON = join(ROOT, 'tools', 'package', 'launcher', 'tagstep.ico');
+/** Pictures of the setup in both sizes; Inno Setup picks by the display's scaling and enlarges the bigger one beyond it. */
+const wizardPicture = (name) => ['1x', '2x'].map((size) => join(ROOT, 'tools', 'package', 'setup-bilder', `${name}-${size}.png`)).join(',');
 const CSC = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
 const ISCC = process.env.ISCC ?? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 6', 'ISCC.exe');
 // Prepared Authenticode signing (ADR 0009), unused while there is no certificate:
@@ -208,7 +210,7 @@ function scanSources() {
   const hits = [];
   for (const f of run('git', ['ls-files', 'web', 'shared', 'server', 'product.json']).split('\n').filter(Boolean)) {
     if (/\.(png|ico|webp|jpe?g|woff2?)$/i.test(f)) continue;
-    const text = readFileSync(join(ROOT, f), 'utf8');
+    const text = withoutNotice(readFileSync(join(ROOT, f), 'utf8'));
     for (const re of own) if (re.test(text)) hits.push(`${f}: ${text.match(re)?.[0]}`);
   }
   return hits;
@@ -247,7 +249,13 @@ UninstallDisplayIcon={app}\\tagstep.ico
 UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; light or dark like Windows itself; the large picture stands on the first and the last page only
+WizardStyle=modern dynamic
+WizardImageFile=${wizardPicture('seite-hell')}
+WizardImageFileDynamicDark=${wizardPicture('seite-dunkel')}
+WizardSmallImageFile=${wizardPicture('zeichen')}
+; without this line the dark design falls back to Inno's own picture
+WizardSmallImageFileDynamicDark=${wizardPicture('zeichen')}
 CloseApplications=no
 SetupLogging=yes
 ${SIGNTOOL ? 'SignTool=lpsign\nSignedUninstaller=yes\nSignToolRetryCount=2\n' : ''}

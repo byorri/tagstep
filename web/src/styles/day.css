@@ -90,12 +90,12 @@
   gap: var(--space-1);
   margin-left: auto;
   min-width: 0;
+  position: relative;
 }
 
 .lp-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
   min-height: var(--control-h-sm);
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
@@ -104,21 +104,103 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.lp-status__dot {
+/* the text stands at the right end of the space kept for the longest one, next to what follows it */
+.lp-status .lp-stable {
+  justify-items: end;
+}
+.lp-status .lp-stable > ::before {
+  content: "";
+  display: inline-block;
+  margin-right: var(--space-2);
+  vertical-align: 0.05em;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: var(--color-ok);
 }
-.lp-status:is([data-status="ungespeichert"], [data-status="speichert"], [data-status="laden"]) .lp-status__dot {
+.lp-status:is([data-status="ungespeichert"], [data-status="speichert"], [data-status="laden"]) .lp-stable > ::before {
   background: var(--color-text-muted);
 }
 .lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) {
   color: var(--color-warn-fg);
   background: var(--color-warn-bg);
 }
-.lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) .lp-status__dot {
+.lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) .lp-stable {
+  justify-items: center;
+}
+.lp-status:is([data-status="offline"], [data-status="abgemeldet"], [data-status="fehler"]) .lp-stable > ::before {
   background: var(--color-warn-fg);
+}
+
+/* the backup needs a look: icon and words, never the colour alone; the panel hangs below the tools row */
+.lp-backuphint__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-warn-fg);
+  border-radius: var(--radius-pill);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-backuphint__btn[data-kind="server"] {
+  border-color: var(--kind-fehler-fg);
+  background: var(--kind-fehler-bg);
+  color: var(--kind-fehler-fg);
+}
+.lp-backuphint__panel {
+  position: absolute;
+  z-index: 25; /* above the editor's toolbar */
+  top: calc(100% + var(--space-1));
+  right: 0;
+  width: min(28.75rem, 100cqw);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--text-md);
+  outline: none;
+}
+.lp-backuphint__panel p {
+  margin: 0;
+}
+.lp-backuphint__panel b {
+  font-size: var(--text-base);
+}
+.lp-backuphint__panel code {
+  overflow-wrap: anywhere;
+}
+.lp-backuphint__done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lp-backuphint__done svg {
+  color: var(--color-ok);
+}
+.lp-backuphint__failed {
+  color: var(--kind-fehler-fg);
+}
+.lp-backuphint__failed:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+.lp-backuphint__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+.lp-backuphint__actions .lp-btn--ghost {
+  padding: 0 var(--space-2);
 }
 
 /* the header follows the width of the writing column, not of the window (sidebar and rail take part of it) */
@@ -135,6 +217,9 @@
   .lp-dayhead__tools .lp-status {
     margin-right: auto;
   }
+  .lp-status .lp-stable {
+    justify-items: start;
+  }
 }
 @container day (width < 32rem) {
   .lp-dayhead h1 {
@@ -146,6 +231,25 @@
     flex: 1;
     min-width: 0;
     white-space: normal;
+  }
+  /* a bar of its own below the tools */
+  .lp-dayhead__tools {
+    flex-wrap: wrap;
+  }
+  .lp-backuphint {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .lp-backuphint__btn {
+    width: 100%;
+    min-height: 3rem;
+    border-radius: var(--radius);
+  }
+  .lp-backuphint__actions {
+    display: grid;
+  }
+  .lp-backuphint__actions .lp-btn {
+    justify-content: center;
   }
   /* on a phone there is nothing to hide: the page is the text already */
   .lp-dayhead__focus {

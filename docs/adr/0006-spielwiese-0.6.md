@@ -77,6 +77,7 @@ Die Pakete stehen in `devDependencies` wie alle Web-Pakete (Vite bündelt sie). 
 - **Wo das fehlt, bleibt JavaScript aus** (Vorgabe vom 17.12.):
   - Der Browser kennt kein Trusted Types (ältere Safari- und Firefox-Versionen), oder der Rahmen meldet, dass die Policy nicht greift (ein `srcdoc` bleibt nicht leer).
   - Der Rahmen läuft im selben Prozess wie die App. Dann würde ein hängendes Skript die Mitschrift blockieren. Prüfung einmal pro Seite: Der Rahmen arbeitet 500 ms durch und meldet Anfang und Ende auf der gemeinsamen Uhr (`timeOrigin + now`). Ein Timer der App muss in diese Spanne fallen. Gemessen in Edge: mit eigener Prozessisolierung fällt er hinein, mit `--disable-site-isolation-trials` und abgeschalteter Isolierung von Sandbox-Rahmen nicht. Nur ein Erfolg wird gemerkt; ein Fehlschlag oder ein unklares Ergebnis wird beim nächsten Lauf wiederholt.
+    - Nachtrag 0.7.0-beta.6: Gemessen wird jetzt, wie lange die App während der 500 ms Arbeit des Rahmens am Stück stillstand. In einem gemeinsamen Prozess sind es zwangsläufig die vollen 500 ms, ab 450 ms bleibt JavaScript aus. Vorher zählte auch, wann der Rahmen antwortet. Aufwendiges CSS in einer anderen Vorschau verzögert diese Antwort, dann hieß es fälschlich „im selben Prozess wie Tagstep“.
   - Die Vorschau zeigt dann HTML und CSS weiter, ohne Skripte, mit einem Hinweis. Die Mitschrift ist davon nicht betroffen (E2E für alle drei Fälle).
 - Geprüft ist nur Edge 159. Firefox und Safari (iPhone) sind nicht geprüft. In Safari ohne Trusted Types bleibt JavaScript aus.
 - Die App nimmt nur Nachrichten an, deren `source` der eigene Rahmen ist. Sie zeigt sie als Text (nie als HTML) und begrenzt Anzahl und Länge.
@@ -85,7 +86,7 @@ Die Pakete stehen in `devDependencies` wie alle Web-Pakete (Vite bündelt sie). 
 - Vor dem Ausführen bekommt jede Schleife (`for`, `while`, `do`, auch in `<script>` im HTML) eine Zeitprüfung. Die Stellen findet der Lezer-Parser von CodeMirror.
 - Läuft eine Schleife länger als 1 s am Stück, bricht sie mit einer Meldung samt Zeile ab. Zeilennummern bleiben gleich, weil nichts umbrochen wird.
 - Zusätzlich sendet der Rahmen einen Herzschlag. Bleibt er 3 s aus, ersetzt die App den Rahmen und meldet „angehalten“. Das wirkt dort, wo der Browser den Sandbox-Rahmen in einem eigenen Prozess ausführt: In Edge ist das so, gemessen. Die App lief während einer 3-Sekunden-Schleife im Rahmen weiter.
-  - Nachtrag: Das Skript selbst endet damit nicht. Sein Prozess rechnet weiter, bis die Seite neu lädt oder der Tab schließt (gemessen am 25.12.2026 mit Edge 159). Eine Webseite kann ihn nicht beenden.
+  - Nachtrag: Das Skript selbst endet damit nicht. Sein Prozess rechnet weiter, bis die Seite neu lädt oder der Tab schließt (gemessen am 25.12.2026 mit Edge 159). Berichtigung vom selben Tag: Edge und Chrome beenden ihn, sobald kein Rahmen ihn mehr braucht. Seit 0.7.0-beta.6 sorgt die App dafür (ADR 0014).
 
 **Gespeicherter und importierter Code:**
 - Code ist in der Mitschrift nur Text in einem Codeblock.

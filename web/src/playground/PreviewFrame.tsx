@@ -13,6 +13,18 @@ import {
 } from 'react';
 import { type CodeSource, composeDocument } from '../../../shared/playground.ts';
 import { APP_NAME } from '../../../shared/product.ts';
+import {
+  clearSandbox,
+  closeFrame,
+  endHung,
+  isClearing,
+  isLoaded,
+  markLoaded,
+  onClearing,
+  openFrame,
+  RUN_SANDBOX,
+  useClearing,
+} from './sandboxProcess.ts';
 import { type FrameMessage, MAX_MESSAGES, shimScript } from './sandboxShim.ts';
 
 export type ConsoleEntry = { level: 'log' | 'info' | 'warn' | 'error'; text: string; file?: string; line?: number };
@@ -24,6 +36,33 @@ const STATIC_POLICY =
 /** The document of a preview without JavaScript: the same for the block, the playground and the printout. */
 export const staticDocument = (sources: CodeSource[]) =>
   composeDocument(sources, { scripts: false, head: STATIC_POLICY });
+
+/** A preview without JavaScript. Out of the page while a hung script is being ended (sandboxProcess.ts). */
+export function StaticFrame({ sources, title }: { sources: CodeSource[]; title: string }) {
+  const doc = useMemo(() => staticDocument(sources), [sources]);
+  const holder = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const clearing = useClearing();
+  // layout effects: they clean up while the frame is still on the page, which closeFrame needs
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new code goes into the same frame, see below
+  useLayoutEffect(() => {
+    if (clearing || !holder.current) return;
+    const el = openFrame(holder.current, '', { srcdoc: doc });
+    frame.current = el;
+    return () => {
+      frame.current = null;
+      closeFrame(el);
+    };
+  }, [clearing]);
+  // the old page stays until the new one is there
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a frame opened after clearing needs its title too
+  useLayoutEffect(() => {
+    if (!frame.current) return;
+    frame.current.title = title;
+    if (frame.current.srcdoc !== doc) frame.current.srcdoc = doc;
+  }, [doc, title, clearing]);
+  return <div className="lp-frame__holder" ref={holder} />;
+}
 
 /** The document of a run: every loop guarded, the shim first. Loads the parser only when JavaScript runs. */
 async function scriptDocument(sources: CodeSource[]): Promise<string> {
@@ -60,22 +99,18 @@ function frameMessage(data: unknown): FrameMessage | null {
 }
 
 const HANG_MS = 3000;
+// All previews share one process: heavy CSS in another one holds up this frame, too. That is no reason to blame a script.
+const PATIENCE_MS = 15_000;
 // the shim stops sending after MAX_MESSAGES, but the user's code can post to the app directly: what goes beyond
 // this, besides a heartbeat at most every 250 ms, stops the run
 const MESSAGE_BUDGET = MAX_MESSAGES + 20;
 
-// A stopped frame's script keeps running in the browser, and Edge may give the next frame of a run the same busy
-// process (measured; a reload helps or not, depending on what ran before): that run never says "ready". Reloading
-// loses nothing, drafts are kept (DaySync); restarting the browser always frees it.
-let stoppedInThisPage = false;
-
 // JavaScript runs only where the frame is its own process: there a hanging script cannot block the notes. Measured
-// sandbox.html keeps itself busy for 500 ms on request. In one process the app's timer and that work run one after the
-// other, so either the timer is at least 500 ms late or the frame's answer comes at least 500 ms after the timer (or
-// before it). Only the app's own clock is used. Measured in Edge: own process passes, without site isolation not.
-// Only a pass is kept for the page; a failed or unclear check is repeated next run.
+// once per page: sandbox.html keeps itself busy for 500 ms on request, while the app watches its own clock. In one
+// process that work stops the app for all of it, in two the clock goes on. How late the answer comes says nothing:
+// heavy CSS in another preview slows the frame, too. Only a pass is kept; a failed check is repeated next run.
 let ownProcess = false;
-const TIMER_MS = 150;
+const TICK_MS = 50;
 const BELOW_BUSY_MS = 450;
 
 /** Why no JavaScript runs in this browser at all: no Trusted Types, or the frame shares the app's process. */
@@ -137,13 +172,14 @@ export function PreviewFrame({
   onRun,
   onHalt,
 }: Props) {
-  const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; width: number; scale: number } | null>(null);
   const [scriptDoc, setScriptDoc] = useState<{ doc: string; key: number } | null>(null);
   const [halt, setHalt] = useState<Halt | Off | 'failed' | 'busy' | 'srcdoc' | null>(null);
-  const staticDoc = useMemo(() => (scripts ? '' : staticDocument(sources)), [scripts, sources]);
+  // the run waits until the browser has ended a hung script
+  const [waiting, setWaiting] = useState(false);
   const handlers = useRef({ onLog, onRun, onHalt });
   handlers.current = { onLog, onRun, onHalt };
 
@@ -181,27 +217,44 @@ export function PreviewFrame({
     };
   }, [scripts, sources, run]);
 
-  useEffect(() => {
-    if (!scriptDoc) return;
+  // a layout effect: it cleans up while the frame is still on the page, which closeFrame needs
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new title is no new run
+  useLayoutEffect(() => {
+    if (!scriptDoc || !stage.current) return;
+    const parent = stage.current;
+    let frame: HTMLIFrameElement | null = null;
+    let cleared = false;
     let lastBeat = performance.now();
     // the shim's heartbeat comes every 500 ms; measured against the last heartbeat, not against console output
     let lastHeartbeat = 0;
     let ready = false;
+    // the user's code went out: only from here on can silence be its fault
+    let begun = false;
+    let opened = 0;
+    // shortcut: a neighbour that turns heavy only during the run is still taken for a hang, when that shows up in use
+    let limit = HANG_MS;
     let used = 0;
     let stopped = false;
     let tries = 0;
     let measuring = false;
-    let sent = 0;
-    let fired: number | null = null;
+    let longest = 0;
+    let lastTick = 0;
     let timer = 0;
+    const tick = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - lastTick);
+      lastTick = now;
+    };
+    const begin = (win: Window) => {
+      begun = true;
+      win.postMessage(scriptDoc.doc, '*');
+    };
     const measure = (win: Window) => {
       tries++;
-      fired = null;
       measuring = true;
-      sent = performance.now();
-      timer = window.setTimeout(() => {
-        fired = performance.now();
-      }, TIMER_MS);
+      longest = 0;
+      lastTick = performance.now();
+      timer = window.setInterval(tick, TICK_MS);
       win.postMessage({ lp: 1, kind: 'busy' }, '*');
     };
     const off = (why: Off) => {
@@ -212,13 +265,18 @@ export function PreviewFrame({
     };
     const stop = (why: Halt) => {
       stopped = true;
-      stoppedInThisPage = true;
       window.clearInterval(watch);
+      end();
+      if (why === 'hang') void clearSandbox();
       setHalt(why);
       handlers.current.onHalt?.(why);
     };
+    const end = () => {
+      if (frame) closeFrame(frame);
+      frame = null;
+    };
     const onMessage = (e: MessageEvent) => {
-      const win = frame.current?.contentWindow;
+      const win = frame?.contentWindow;
       if (stopped || !win || e.source !== win) return;
       const m = frameMessage(e.data);
       const now = performance.now();
@@ -231,38 +289,73 @@ export function PreviewFrame({
         // the document goes out once; a forged second "ready" gets nothing
         if (ready) return;
         ready = true;
+        // as slow as the start was, the first sign of the code may be, too
+        limit = Math.min(PATIENCE_MS, HANG_MS + 2 * (now - opened));
+        markLoaded(frame as HTMLIFrameElement);
         if (!m.guarded) return off('unsupported');
-        if (ownProcess) win.postMessage(scriptDoc.doc, '*');
+        if (ownProcess) begin(win);
         else measure(win);
       } else if (m.kind === 'idle') {
         if (!measuring) return;
         measuring = false;
-        window.clearTimeout(timer);
-        const inside = fired !== null && fired - sent < BELOW_BUSY_MS && now - fired < BELOW_BUSY_MS;
+        window.clearInterval(timer);
+        tick();
+        const stood = longest >= BELOW_BUSY_MS;
         // once more, in case the app itself was busy at that moment
-        if (!inside && tries < 2) return measure(win);
-        if (!inside) return off('shared');
+        if (stood && tries < 2) return measure(win);
+        if (stood) return off('shared');
         ownProcess = true;
-        win.postMessage(scriptDoc.doc, '*');
+        begin(win);
       } else if (m.kind === 'log')
         handlers.current.onLog?.({ level: m.level, text: m.text, file: m.file, line: m.line });
     };
     window.addEventListener('message', onMessage);
+    // a run that has begun is left alone: if it hangs too, the watch below ends it
+    const follow = () => {
+      if (begun || stopped) return;
+      const wait = isClearing();
+      setWaiting(wait);
+      if (wait) {
+        end();
+        window.clearInterval(timer);
+        ready = measuring = false;
+        tries = 0;
+      } else if (!frame) {
+        frame = openFrame(parent, RUN_SANDBOX, { src: __SANDBOX_URL__ });
+        frame.title = title;
+        opened = lastBeat = performance.now();
+      }
+    };
+    const unfollow = onClearing(follow);
+    follow();
     // a frame that stops answering is removed; this works where the browser runs it in its own process
     const watch = window.setInterval(() => {
-      if (performance.now() - lastBeat > HANG_MS) {
-        // never ready: the page for runs did not load (offline before the first run), nothing hangs
-        if (!ready) {
-          window.clearInterval(watch);
-          return setHalt(stoppedInThisPage ? 'busy' : 'failed');
-        }
-        stop('hang');
+      const silent = performance.now() - lastBeat;
+      if (!frame || silent <= HANG_MS) return;
+      if (begun) return silent > limit ? stop('hang') : undefined;
+      // Never ready. Loaded all the same: the browser's error page, offline before the first run. Not even loaded: a
+      // script stopped earlier, perhaps in another tab, still blocks the process.
+      const loaded = isLoaded(frame);
+      if (!loaded && !cleared) {
+        cleared = true;
+        void clearSandbox();
+        return;
       }
+      const busy = ready || !loaded;
+      if (busy && silent <= PATIENCE_MS) return;
+      stopped = true;
+      window.clearInterval(watch);
+      end();
+      setHalt(busy ? 'busy' : 'failed');
     }, 1000);
     return () => {
       window.removeEventListener('message', onMessage);
       window.clearInterval(watch);
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
+      unfollow();
+      if (frame && begun) void endHung();
+      end();
+      setWaiting(false);
     };
   }, [scriptDoc]);
 
@@ -312,7 +405,7 @@ export function PreviewFrame({
   const sized = width ? ({ '--lp-frame-width': `${width}px`, '--lp-frame-scale': scale } as CSSProperties) : undefined;
   return (
     <div className={`lp-frame${width ? ' is-sized' : ''}`} ref={box} style={sized} data-scale={scale.toFixed(2)}>
-      <div className="lp-frame__stage">
+      <div className="lp-frame__stage" ref={stage}>
         {halt === 'failed' && scripts ? (
           <p className="lp-frame__hung" role="status">
             JavaScript startet nicht: Ohne Verbindung fehlt die Seite für das Ausführen. Einmal mit Verbindung
@@ -321,8 +414,9 @@ export function PreviewFrame({
         ) : halt === 'busy' && scripts ? (
           <div className="lp-frame__hung" role="status">
             <p>
-              JavaScript startet nicht: Der Browser ist wahrscheinlich noch mit dem angehaltenen Skript beschäftigt. Die
-              Mitschrift ist gespeichert. Seite neu laden; hilft das nicht, den Browser schließen und neu öffnen.
+              JavaScript startet nicht: Der Browser ist noch beschäftigt, mit einem angehaltenen Skript oder einer sehr
+              aufwendigen Vorschau. Die Seite neu laden, sobald deine Mitschrift gespeichert ist; hilft das nicht, den
+              Browser schließen und neu öffnen.
             </p>
             <button type="button" className="lp-btn" onClick={() => window.location.reload()}>
               Seite neu laden
@@ -342,18 +436,13 @@ export function PreviewFrame({
             {HALT_TEXT[halt]} Code ändern und erneut ausführen.
           </p>
         ) : scripts ? (
-          scriptDoc && (
-            <iframe
-              key={scriptDoc.key}
-              ref={frame}
-              title={title}
-              src={__SANDBOX_URL__}
-              sandbox="allow-scripts allow-forms"
-              referrerPolicy="no-referrer"
-            />
+          waiting && (
+            <p className="lp-frame__hung" role="status">
+              Der Browser ist noch mit einer anderen Vorschau beschäftigt. Danach startet JavaScript von selbst.
+            </p>
           )
         ) : (
-          <iframe ref={frame} title={title} sandbox="" srcDoc={staticDoc} referrerPolicy="no-referrer" />
+          <StaticFrame title={title} sources={sources} />
         )}
       </div>
       {onResize && (

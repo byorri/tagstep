@@ -2,6 +2,54 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.6] – 2026-12-26
+
+Neu:
+- **Fehlerbericht:** Unter „Über Tagstep“ und auf der Fehlerseite stellt Tagstep technische Angaben zusammen. Du siehst vorher den
+  ganzen Text und kopierst oder speicherst ihn selbst, gesendet wird nichts. Mitschriften, Titel, Bilder, Passwörter und Ordnernamen
+  stehen nicht darin.
+- **Hinweis auf fehlende Sicherungen:** Schlägt die Sicherung fehl, steht das neben „Gespeichert“. Für ein weiteres Sicherungsziel
+  erscheint der Hinweis erst, wenn die letzte Kopie dort älter als 24 Stunden ist.
+- **Fehlerseite:** Geht bei der Anzeige etwas schief, bleibt nicht mehr das ganze Fenster leer. Du siehst, was auf dem Server liegt und
+  was nur auf diesem Gerät, und kannst den Text mitnehmen.
+- **Über Tagstep:** Am Ende der Einstellungen stehen jetzt Version, Lizenz und Entwickler zusammen, dazu Quellcode, Feedback und
+  Kontakt. Die Lizenztexte sind von „Version und Updates“ hierher umgezogen. Feedback führt wie bisher zur Anleitung im privaten
+  Beta-Bereich. Das Logo „byorri.“ steht für den Entwickler und führt zu seiner Website, auch unter der Anmeldung.
+- **Setup:** Das Installationsprogramm zeigt Logo und Symbol von Tagstep und richtet sich nach dem hellen oder dunklen Design von
+  Windows.
+
+Behoben:
+- **Hängende Skripte in Vorschau und Spielwiese** enden jetzt wirklich, auch im Browser im Hintergrund. Danach kommen die Vorschauen
+  zurück, und ein wartendes Skript startet von selbst. Neu laden ist nicht mehr nötig.
+- **Falsche Meldung „Ohne Verbindung“** in einem zweiten Tab, während ein Skript hängt. Aufwendiges HTML und CSS neben einem Skript führt
+  auch nicht mehr zu „JavaScript ist abgeschaltet“.
+- **Text ging verloren,** wenn der Speicher des Browsers voll und der Server nicht erreichbar war und du dann den Tag gewechselt hast.
+- **Text kam nicht auf den Server,** wenn der Browser seinen Speicher ganz gesperrt hatte. Jetzt wird er trotzdem gesendet.
+- **Falsche Speicherbestätigung:** „Offline, lokal gespeichert“ stand auch dann da, wenn der Browser nichts speichern konnte. Jetzt steht
+  dort „Offline, nicht gespeichert“. „Lokal gespeichert“ erscheint nur, wenn der Text wirklich auf dem Gerät liegt. Auch andere Hinweise
+  nennen die Mitschrift nicht mehr gespeichert, ohne es zu wissen.
+- **„Offline“ auf einem PC ohne Netzwerk,** obwohl Tagstep auf demselben PC läuft und speichert. Jetzt zählt, ob der eigene Server antwortet.
+- **Kopieren:** Lehnt der Browser es ab, sagt Tagstep das, statt „Kopiert“ zu melden. Ohne HTTPS behalten kopierte Blöcke wieder ihr
+  Format.
+- **Installation aus dem Quellcode unter Windows:** Wer das Fenster des Servers schließt, bekommt vorher noch eine Sicherung.
+
+Sicherheit:
+- **Node.js 24.24.0** im Windows-Paket, mit den Sicherheitskorrekturen vom Dezember. Das Docker-Image enthält diese
+  Version schon länger.
+
+Das bleibt gleich:
+- Einträge, Bilder, Versionen, Passwort, Einstellungen und Sicherungen. Es gibt keine Datenumstellung.
+
+Update von 0.7.0-beta.3, beta.4 oder beta.5:
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.6.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.6-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+  `.env` ist nichts zu ändern, außer dort steht eine feste Version.
+- **Danach** alle offenen Tagstep-Fenster einmal neu laden.
+- **Zurück zu 0.7.0-beta.5** geht mit denselben Daten, in der App oder mit dem alten Setup von Hand.
+
+Bekannte Einschränkungen: Safari auf einem echten iPhone ist noch nicht getestet, nur in einer Nachbildung. Sonst unverändert, siehe
+0.7.0-beta.3.
+
 ## [0.7.0-beta.5] – 2026-12-25
 
 Neu:

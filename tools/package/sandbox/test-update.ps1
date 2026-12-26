@@ -1,8 +1,8 @@
 ﻿# Runs inside Windows Sandbox (fresh Windows, no network): the update function of the Windows app with the isolated
 # test versions from tools/package/sandbox/update-testpakete.mjs. 0.7.0-beta.3 as published (the last
-# one named LernPilot), then 0.7.0-beta.4 (Tagstep) by hand; in the app: manipulated files refused, a setup Windows will not start, --beenden
-# installs nothing, the full update to beta.5, back to beta.4 and forward again, a setup killed half-way,
-# beta.6 and the way back to beta.5.
+# one named LernPilot), then 0.7.0-beta.5 (Tagstep) by hand; in the app: manipulated files refused, a setup Windows will not start, --beenden
+# installs nothing, the full update to beta.6, back to beta.5 and forward again, a setup killed half-way,
+# beta.7 and the way back to beta.6.
 # C:\pkg = test packages (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --update
 . "$PSScriptRoot\hilfen.ps1"
 function Save-Logs {
@@ -93,14 +93,14 @@ function Test-Data {
 }
 Test-Step 'beta.3: Eintrag mit Bild gespeichert' { Test-Data }
 
-# 2 by hand to beta.4: LernPilot becomes Tagstep; the new installation has no update information yet
-Test-Step 'Update von Hand auf 0.7.0-beta.4 (Exit 0)' { (Install 'Tagstep-Setup-0.7.0-beta.4.exe' 'desktopicon,autostart') -eq 0 }
+# 2 by hand to beta.5: LernPilot becomes Tagstep; the new installation has no update information yet
+Test-Step 'Update von Hand auf 0.7.0-beta.5 (Exit 0)' { (Install 'Tagstep-Setup-0.7.0-beta.5.exe' 'desktopicon,autostart') -eq 0 }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
-Test-Step "Nach dem Update von Hand: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.4' -and (Test-Data) }
+Test-Step "Nach dem Update von Hand: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.5' -and (Test-Data) }
 Test-Step 'Aus LernPilot wurde Tagstep: Verknüpfungen mit Autostart, ein Eintrag unter Apps' { (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' -and @(Get-AppEntries).Count -eq 1 -and (Get-AppEntries) -eq 'Tagstep' }
-Test-Step 'Sicherung vor 0.7.0-beta.4 angelegt' { @(Get-ChildItem "$data\backups\db" -Filter 'lernpilot-*-vor-0.7.0-beta.4.sqlite').Count -eq 1 }
+Test-Step 'Sicherung vor 0.7.0-beta.5 angelegt' { @(Get-ChildItem "$data\backups\db" -Filter 'lernpilot-*-vor-0.7.0-beta.5.sqlite').Count -eq 1 }
 $s = Get-Status
 Test-Step 'Update-Bereich: Windows, Installieren erlaubt, noch nichts angeboten' { $s.enabled -and $s.canInstall -and $s.deployment -eq 'windows' -and -not $s.offer }
 $s = Invoke-Api POST '/api/updates/check' $null
@@ -116,14 +116,14 @@ Test-Step "Ältere Version abgelehnt ($c)" { $c -eq 422 -and -not (Get-Status).o
 
 # 4 a setup Windows will not start (stands in for Smart App Control): the old version stays and says why
 Send-Manifest 'kaputt' | Out-Null
-Send-Setup 'C:\pkg\kaputt\Tagstep-Setup-0.7.0-beta.5.exe' | Out-Null
+Send-Setup 'C:\pkg\kaputt\Tagstep-Setup-0.7.0-beta.6.exe' | Out-Null
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
 # Windows answers this file (no program at all) with a message box and waits; a user clicks OK, so does the test
 $box = $null
 for ($i = 0; $i -lt 60 -and -not $box; $i++) {
   Start-Sleep -Seconds 1
-  foreach ($h in [Dlg]::All()) { if ([Dlg]::Static($h) -match 'Tagstep-Setup-0\.7\.0-beta\.5') { $box = $h } }
+  foreach ($h in [Dlg]::All()) { if ([Dlg]::Static($h) -match 'Tagstep-Setup-0\.7\.0-beta\.6') { $box = $h } }
 }
 if ($box) {
   Write-Log ("        Windows-Meldung: {0}" -f ([Dlg]::Title($box)))
@@ -134,75 +134,75 @@ if ($box) {
 }
 $s = Wait-Result $since 300 'kaputt'
 Write-Log ("        Meldung: {0}" -f $s.result.message)
-Test-Step 'Setup von Windows nicht gestartet: alte Version läuft wieder, Grund wird gemeldet' { $s -and -not $s.result.ok -and $s.result.message -like '*Windows hat das Setup nicht gestartet*' -and (Get-Version) -eq '0.7.0-beta.4' }
+Test-Step 'Setup von Windows nicht gestartet: alte Version läuft wieder, Grund wird gemeldet' { $s -and -not $s.result.ok -and $s.result.message -like '*Windows hat das Setup nicht gestartet*' -and (Get-Version) -eq '0.7.0-beta.5' }
 Test-Step 'Danach: Eintrag und Bild erhalten, Sicherung vor dem Update geprüft vorhanden' { (Test-Data) -and (Test-Path "$data\backups\db\$($s.result.backup)") }
 
-# 5 the real beta.5: a changed setup is refused, an older release after it too; --beenden installs nothing
-Send-Manifest 'beta5' | Out-Null
-$c = Get-Code { Send-Setup 'C:\pkg\manipuliert\Tagstep-Setup-0.7.0-beta.5.exe' }
+# 5 the real beta.6: a changed setup is refused, an older release after it too; --beenden installs nothing
+Send-Manifest 'beta6' | Out-Null
+$c = Get-Code { Send-Setup 'C:\pkg\manipuliert\Tagstep-Setup-0.7.0-beta.6.exe' }
 $s = Get-Status
-$bad = (Get-FileHash -Algorithm SHA256 'C:\pkg\manipuliert\Tagstep-Setup-0.7.0-beta.5.exe').Hash
-$kept = "$data\updates\Tagstep-Setup-0.7.0-beta.5.exe" # the refused one from step 4 may still lie there
-Test-Step "Verändertes Setup abgelehnt ($c), nichts übernommen" { $c -eq 422 -and $s.offer.version -eq '0.7.0-beta.5' -and -not $s.offer.downloaded -and -not ((Test-Path $kept) -and (Get-FileHash -Algorithm SHA256 $kept).Hash -eq $bad) }
+$bad = (Get-FileHash -Algorithm SHA256 'C:\pkg\manipuliert\Tagstep-Setup-0.7.0-beta.6.exe').Hash
+$kept = "$data\updates\Tagstep-Setup-0.7.0-beta.6.exe" # the refused one from step 4 may still lie there
+Test-Step "Verändertes Setup abgelehnt ($c), nichts übernommen" { $c -eq 422 -and $s.offer.version -eq '0.7.0-beta.6' -and -not $s.offer.downloaded -and -not ((Test-Path $kept) -and (Get-FileHash -Algorithm SHA256 $kept).Hash -eq $bad) }
 $c = Get-Code { Invoke-Api POST '/api/updates/install' @{ target = 'neu' } }
-Test-Step "Installieren ohne geprüftes Setup abgelehnt ($c)" { $c -eq 422 -and (Get-Version) -eq '0.7.0-beta.4' }
+Test-Step "Installieren ohne geprüftes Setup abgelehnt ($c)" { $c -eq 422 -and (Get-Version) -eq '0.7.0-beta.5' }
 $c = Get-Code { Send-Manifest 'kaputt' }
-Test-Step "Ältere Freigabe nach neuerer abgelehnt ($c)" { $c -eq 422 -and (Get-Status).offer.version -eq '0.7.0-beta.5' }
-Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.5.exe' | Out-Null
+Test-Step "Ältere Freigabe nach neuerer abgelehnt ($c)" { $c -eq 422 -and (Get-Status).offer.version -eq '0.7.0-beta.6' }
+Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.6.exe' | Out-Null
 Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
 Test-Step 'LernPilot.exe --beenden (so beendet das Setup die App) installiert nichts' { (Wait-Gone node) -and (Wait-Gone LernPilot) -and -not (Get-Process | Where-Object { $_.ProcessName -like '*-Setup-0*' }) }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
 $s = Get-Status
-Test-Step "Nach Neustart: weiter $(Get-Version), Update geladen und angeboten" { (Get-Version) -eq '0.7.0-beta.4' -and $s.offer.downloaded -and -not $s.install }
+Test-Step "Nach Neustart: weiter $(Get-Version), Update geladen und angeboten" { (Get-Version) -eq '0.7.0-beta.5' -and $s.offer.downloaded -and -not $s.install }
 
-# 6 the full update to beta.5 from the app
-Save-Entry "$text (vor beta.5)"
+# 6 the full update to beta.6 from the app
+Save-Entry "$text (vor beta.6)"
 Save-Entry $text
 & "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data
 $connected = $LASTEXITCODE -eq 0
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
-$s = Wait-Result $since 300 'beta5'
-Save-Screen '10-nach-update-beta5'
-Test-Step "Update in der App auf 0.7.0-beta.5: startet von selbst neu ($(Get-Version)), Ergebnis gemeldet" { $s -and $s.result.ok -and $s.result.from -eq '0.7.0-beta.4' -and $s.result.to -eq '0.7.0-beta.5' -and (Get-Version) -eq '0.7.0-beta.5' }
+$s = Wait-Result $since 300 'beta6'
+Save-Screen '10-nach-update-beta6'
+Test-Step "Update in der App auf 0.7.0-beta.6: startet von selbst neu ($(Get-Version)), Ergebnis gemeldet" { $s -and $s.result.ok -and $s.result.from -eq '0.7.0-beta.5' -and $s.result.to -eq '0.7.0-beta.6' -and (Get-Version) -eq '0.7.0-beta.6' }
 Test-Step 'Nach dem Update: Eintrag, Bild und Passwort erhalten' { Test-Data }
 Test-Step 'Nach dem Update: Verknüpfungen samt Autostart wie vorher, ein Eintrag unter Apps' { (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' -and @(Get-AppEntries).Count -eq 1 -and (Get-AppEntries) -eq 'Tagstep' }
-Test-Step 'Zwei Sicherungen: vor dem Installieren (geprüft) und beim ersten Start' { (Test-Path "$data\backups\db\$($s.result.backup)") -and @(Get-ChildItem "$data\backups\db" -Filter 'lernpilot-*-vor-0.7.0-beta.5.sqlite').Count -eq 1 }
-Test-Step "Rückweg: ehrlich nicht möglich, weil das beta.4-Setup nie geladen wurde ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.4' -and -not $s.rollback.possible }
+Test-Step 'Zwei Sicherungen: vor dem Installieren (geprüft) und beim ersten Start' { (Test-Path "$data\backups\db\$($s.result.backup)") -and @(Get-ChildItem "$data\backups\db" -Filter 'lernpilot-*-vor-0.7.0-beta.6.sqlite').Count -eq 1 }
+Test-Step "Rückweg: ehrlich nicht möglich, weil das beta.5-Setup nie geladen wurde ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.5' -and -not $s.rollback.possible }
 $u = Invoke-Api POST '/api/updates/check' $null
 Test-Step "GitHub-Zugang (DPAPI) nach dem Update weiter lesbar (Suche: $($u.error.kind))" { $connected -and $u.login.connected.login -eq 'sandbox' -and $u.error.kind -eq 'offline' }
 Invoke-Api POST '/api/updates/disconnect' $null | Out-Null
 Test-Step 'Setup-Protokoll im Protokollordner' { @(Get-ChildItem "$data\logs" -Filter 'update-*.log').Count -ge 1 }
 
-# 6b back to beta.4 in the app: its setup lies there as if GitHub had delivered it (offline here)
+# 6b back to beta.5 in the app: its setup lies there as if GitHub had delivered it (offline here)
 Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
 Wait-Gone node | Out-Null
-Copy-Item 'C:\pkg\Tagstep-Setup-0.7.0-beta.4.exe' "$data\updates\"
-& "$prog\runtime\node.exe" -e "const f=require('node:fs');const [s,d]=process.argv.slice(1);const j=JSON.parse(f.readFileSync(s,'utf8'));j.setups.push({manifest:f.readFileSync(d+'/manifest-beta.json').toString('base64'),signature:f.readFileSync(d+'/manifest-beta.json.sig','utf8')});f.writeFileSync(s,JSON.stringify(j))" "$data\updates\status.json" 'C:\pkg\beta4'
+Copy-Item 'C:\pkg\Tagstep-Setup-0.7.0-beta.5.exe' "$data\updates\"
+& "$prog\runtime\node.exe" -e "const f=require('node:fs');const [s,d]=process.argv.slice(1);const j=JSON.parse(f.readFileSync(s,'utf8'));j.setups.push({manifest:f.readFileSync(d+'/manifest-beta.json').toString('base64'),signature:f.readFileSync(d+'/manifest-beta.json.sig','utf8')});f.writeFileSync(s,JSON.stringify(j))" "$data\updates\status.json" 'C:\pkg\beta5'
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
 $s = Get-Status
-Test-Step "Rückweg zu 0.7.0-beta.4 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.4' -and $s.rollback.possible }
-Save-Entry "$text (in beta.5 geschrieben)"
+Test-Step "Rückweg zu 0.7.0-beta.5 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.5' -and $s.rollback.possible }
+Save-Entry "$text (in beta.6 geschrieben)"
 Save-Entry $text
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'vorher' } | Out-Null
-$s = Wait-Result $since 300 'rueckweg-beta4'
-Test-Step "Zurück auf 0.7.0-beta.4 aus der App ($(Get-Version))" { $s -and $s.result.ok -and $s.result.target -eq 'vorher' -and (Get-Version) -eq '0.7.0-beta.4' }
+$s = Wait-Result $since 300 'rueckweg-beta5'
+Test-Step "Zurück auf 0.7.0-beta.5 aus der App ($(Get-Version))" { $s -and $s.result.ok -and $s.result.target -eq 'vorher' -and (Get-Version) -eq '0.7.0-beta.5' }
 Test-Step 'Nach dem Rückweg: Eintrag, Bild, Passwort erhalten; Verknüpfungen wie vorher' { (Test-Data) -and (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' }
-Send-Manifest 'beta5' | Out-Null
-Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.5.exe' | Out-Null
-$since = Get-Date
-Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
-$s = Wait-Result $since 300 'wieder-beta5'
-Test-Step "Wieder auf 0.7.0-beta.5 ($(Get-Version)): Daten und Verknüpfungen da" { $s -and $s.result.ok -and (Get-Version) -eq '0.7.0-beta.5' -and (Test-Data) -and (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' }
-
-# 7 a setup killed half-way: no data lost, the next start says so, the same setup finishes the job
 Send-Manifest 'beta6' | Out-Null
 Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.6.exe' | Out-Null
+$since = Get-Date
+Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
+$s = Wait-Result $since 300 'wieder-beta6'
+Test-Step "Wieder auf 0.7.0-beta.6 ($(Get-Version)): Daten und Verknüpfungen da" { $s -and $s.result.ok -and (Get-Version) -eq '0.7.0-beta.6' -and (Test-Data) -and (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' }
+
+# 7 a setup killed half-way: no data lost, the next start says so, the same setup finishes the job
+Send-Manifest 'beta7' | Out-Null
+Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.7.exe' | Out-Null
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
 $killed = $false
@@ -229,20 +229,20 @@ if ($started) {
 }
 # the way out the guide describes: run the setup that is still in the updates folder
 Get-Process LernPilot -ErrorAction SilentlyContinue | Stop-Process -Force
-Test-Step 'Das geladene Setup liegt noch im Update-Ordner' { Test-Path "$data\updates\Tagstep-Setup-0.7.0-beta.6.exe" }
-Test-Step 'Dieses Setup von Hand: Exit 0' { $r = Start-Process -FilePath "$data\updates\Tagstep-Setup-0.7.0-beta.6.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$out\setup-nach-abbruch.log" -Wait -PassThru; $r.ExitCode -eq 0 }
+Test-Step 'Das geladene Setup liegt noch im Update-Ordner' { Test-Path "$data\updates\Tagstep-Setup-0.7.0-beta.7.exe" }
+Test-Step 'Dieses Setup von Hand: Exit 0' { $r = Start-Process -FilePath "$data\updates\Tagstep-Setup-0.7.0-beta.7.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$out\setup-nach-abbruch.log" -Wait -PassThru; $r.ExitCode -eq 0 }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
 $s = Get-Status
-Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.6' -and (Test-Data) }
+Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.7' -and (Test-Data) }
 
-# 8 the way back to beta.5 (its setup was kept), from the app
-Test-Step "Rückweg zu 0.7.0-beta.5 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.5' -and $s.rollback.possible }
+# 8 the way back to beta.6 (its setup was kept), from the app
+Test-Step "Rückweg zu 0.7.0-beta.6 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.6' -and $s.rollback.possible }
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'vorher' } | Out-Null
 $s = Wait-Result $since 300 'rueckweg'
-Test-Step "Zurück auf 0.7.0-beta.5 aus der App ($(Get-Version))" { $s -and $s.result.ok -and $s.result.target -eq 'vorher' -and (Get-Version) -eq '0.7.0-beta.5' }
+Test-Step "Zurück auf 0.7.0-beta.6 aus der App ($(Get-Version))" { $s -and $s.result.ok -and $s.result.target -eq 'vorher' -and (Get-Version) -eq '0.7.0-beta.6' }
 Test-Step 'Nach dem Rückweg: Eintrag und Bild erhalten' { Test-Data }
 
 # 9 nothing secret in the status file, and the access of step 6 is gone after disconnecting
