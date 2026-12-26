@@ -213,6 +213,7 @@ export class Updates {
 
   /** Called once at server start: the result of an update that was handed to the starter before. */
   start(): void {
+    if (!this.clientId) this.dropLogin();
     const inst = this.state.install;
     const refusedFile = join(updatesDir(this.d.home), 'setup-fehler.txt');
     const refused = existsSync(refusedFile) ? readFileSync(refusedFile, 'utf8').trim() : '';
@@ -430,13 +431,25 @@ export class Updates {
       this.state.error = undefined;
     } catch (e) {
       const kind = e instanceof FeedError ? e.kind : 'offline';
-      // an invalid offer is never kept; a missing connection leaves the last valid one in place
-      if (kind === 'ungueltig') this.state.offer = undefined;
+      // an invalid or expired offer is never kept; a missing connection leaves the last valid one in place
+      if (kind === 'ungueltig' || kind === 'abgelaufen') this.state.offer = undefined;
       this.state.error = { kind, message: (e as Error).message, at };
     }
     this.state.lastCheck = at;
     this.save();
     return this.status();
+  }
+
+  /** This version asks GitHub without a sign-in: one left by an older version goes (ADR 0016). */
+  private dropLogin(): void {
+    try {
+      forgetGrant(this.d.home);
+    } catch {
+      return; // held by another program: the next start tries again, the app must start anyway
+    }
+    if (!LOGIN_ERRORS.includes(this.state.error?.kind ?? '')) return;
+    this.state.error = undefined;
+    this.save();
   }
 
   // ---- GitHub sign-in -----------------------------------------------------------------------------------------

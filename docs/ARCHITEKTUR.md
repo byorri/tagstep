@@ -156,18 +156,17 @@ Tagstep sendet keine Einträge, Bilder oder Nutzungsdaten. Nach außen geht es n
 
 | Verbindung | Wann | Gegenseite | Was sie erfährt |
 | --- | --- | --- | --- |
-| Suche nach Updates | nach *Jetzt suchen*, oder höchstens einmal am Tag, wenn das erlaubt wurde | `api.github.com`, für die Dateien `github.com`, `objects.githubusercontent.com` und `release-assets.githubusercontent.com` | übliche Verbindungsdaten wie die IP-Adresse, bei einer Anmeldung auch das GitHub-Konto |
+| Suche nach Updates | nach *Jetzt suchen*, oder höchstens einmal am Tag, wenn das erlaubt wurde | `api.github.com`, für die Dateien `github.com`, `objects.githubusercontent.com` und `release-assets.githubusercontent.com` | übliche Verbindungsdaten wie die IP-Adresse |
 | Update laden (nur Windows) | nach *Update laden* | dieselben Adressen | dasselbe |
-| Anmeldung bei GitHub | freiwillig und nur, wenn das Release-Repository nicht öffentlich ist | `github.com`, `api.github.com` | das GitHub-Konto, bestätigt auf der Seite von GitHub |
 | Bild einer fremden Webseite | beim Öffnen eines Tages, in den Text mit solchen Bildern kopiert wurde | die Webseite, von der das Bild stammt | übliche Verbindungsdaten, aber nicht die Adresse von Tagstep (`Referrer-Policy: no-referrer`) |
 | Weiteres Sicherungsziel | bei jeder Sicherung, wenn eines eingetragen ist | der eingetragene Ordner, zum Beispiel auf einem NAS | die Sicherung selbst, unverschlüsselt |
 
-Die ersten drei gehen vom Server aus, die Bilder lädt der Browser. Mit Tastatur, Zwischenablage oder Datei eingefügte
-Screenshots liegen dagegen immer im Datenordner. Alles andere sperrt die Content Security Policy: Der Browser holt weder
+Die ersten beiden und die Sicherung gehen vom Server aus, die Bilder lädt der Browser. Mit Tastatur, Zwischenablage oder
+Datei eingefügte Screenshots liegen dagegen immer im Datenordner. Alles andere sperrt die Content Security Policy: Der Browser holt weder
 Skripte, Schriften oder Videos von fremden Adressen, noch lädt die Live-Vorschau oder die Spielwiese etwas nach.
 
-Eine Suche fragt die Liste der Versionen und die signierte Beschreibung der neuesten Version ab. Solange in
-`product.json` kein Release-Repository eingetragen ist, findet sie nicht statt.
+Eine Suche fragt die Liste der Versionen und die signierte Beschreibung der neuesten Version ab, ohne Anmeldung und ohne
+Kennung der Installation. Wo sie nachfragt, steht in `product.json` (`release.releaseRepository`).
 
 ## Updates und Releases
 
@@ -177,7 +176,8 @@ Herausgeber, nie im Repository oder in der CI. Die öffentlichen Schlüssel steh
 
 Die App prüft Signatur, Kanal, Version, Reihenfolge, Ablaufdatum, Größe und Prüfsumme, bevor sie ein Update anbietet.
 Installiert wird nur unter Windows, erst nach Bestätigung und nach einer geprüften Sicherung. In Docker zeigt sie nur die
-Befehle. Solange in `product.json` kein Release-Repository eingetragen ist (`OFFEN`), fragt sie nirgends nach.
+Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-updates-ohne-anmeldung.md)). Steht in
+`product.json` stattdessen `OFFEN`, fragt die App nirgends nach.
 
 ## Entscheidungen
 
@@ -195,5 +195,8 @@ Befehle. Solange in `product.json` kein Release-Repository eingetragen ist (`OFF
 | [0010](adr/0010-vollstaendige-sicherung.md) | Vollständige Sicherung |
 | [0011](adr/0011-updates-in-der-app.md) | Updates in der App |
 | [0013](adr/0013-umbenennung-tagstep.md) | Aus LernPilot wird Tagstep: was umbenannt ist und was bleibt |
+| [0014](adr/0014-haengende-skripte.md) | Hängende Skripte in Vorschau und Spielwiese |
+| [0015](adr/0015-fehlerseite-und-fehlerbericht.md) | Fehlerseite, Fehlerbericht und Sicherungshinweis |
+| [0016](adr/0016-updates-ohne-anmeldung.md) | Updates aus dem öffentlichen Repository, ohne Anmeldung |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.

@@ -59,6 +59,10 @@ export function signedFiles(m: Manifest, privateKey = KEY.privateKey, id = KEY.k
 
 export type Rel = { tag: string; files: Record<string, Buffer | string>; draft?: boolean };
 
+/** GitHub's answer at its request limit; the documentation names both codes. */
+export const limited = (status: 403 | 429) =>
+  new Response('{"message":"API rate limit exceeded"}', { status, headers: { 'x-ratelimit-remaining': '0' } });
+
 /** A fake GitHub: release list, asset API with redirect to the storage host, optional token requirement. */
 export function github(releases: Rel[], opts: { token?: string; storage?: string; cut?: boolean } = {}) {
   const seen: { url: string; auth?: string }[] = [];

@@ -1,6 +1,7 @@
 // Update and way back with the packed Windows versions themselves (their own node.exe and code), one data folder and one
 // browser profile: old, new, old, new. After every change the database and the pictures must be the same, the browser is
-// still signed in, and text typed while no server was running arrives.
+// still signed in, and text typed while no server was running arrives. At the end the new version loses its server without
+// warning (as in a power cut) and restores the backup written before the last update.
 //   node e2e/versionswechsel.mjs <staging folder of the old version> <staging folder of the new version>
 // Throwaway data folder, port 8474, Microsoft Edge without a window.
 import { execFileSync, spawn } from 'node:child_process';
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { seedNotes } from '../tests/notes-fixture.ts';
+import { png, seedNotes } from '../tests/notes-fixture.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [OLD, NEW] = process.argv.slice(2).map((dir) => resolve(dir));
@@ -66,6 +67,8 @@ async function browser() {
     headless: true,
     viewport: { width: 1280, height: 860 },
   });
+  // the one linked picture in the test notes: the result must not depend on the internet
+  await ctx.route('https://example.org/**', (route) => route.fulfill({ contentType: 'image/png', body: png(9) }));
   page = ctx.pages()[0] ?? (await ctx.newPage());
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
@@ -110,7 +113,10 @@ try {
     (await onServer()).includes('angefangen'),
   );
 
+  const savedDoc = async () => JSON.stringify((await call('GET', `/api/days/${DAY}`)).json.doc);
+  let beforeUpdate = '';
   for (const [i, dir] of [NEW, OLD, NEW].entries()) {
+    beforeUpdate = await savedDoc();
     check(`${from}: geordnet beendet`, (await stop()) === 0);
     // the server is gone, the page is still open: this text exists only in the browser
     await type(` ohne Server ${i + 1}`);
@@ -162,6 +168,32 @@ try {
   }
   const copies = (await call('GET', '/api/days/2026-12-15/revisions')).json;
   check('Keine Konfliktkopie durch die Wechsel', !(copies.revisions ?? copies).some((r) => r.kind === 'konflikt'));
+
+  await type(' vor dem Absturz');
+  await sleep(2500);
+  const latest = await savedDoc();
+  const gone = new Promise((r) => proc.on('exit', r));
+  proc.kill('SIGKILL');
+  await gone;
+  await start(NEW);
+  check(
+    `${from}: nach hartem Ende ohne Beenden ist alles da`,
+    latest.includes('vor dem Absturz') && (await savedDoc()) === latest,
+  );
+
+  const { local } = (await call('GET', '/api/restore/sources')).json;
+  const snap = local
+    .filter((b) => b.name.endsWith(`-vor-${from}.sqlite`))
+    .sort((a, b) => (a.name < b.name ? 1 : -1))[0];
+  const plan = (await call('POST', '/api/restore/check', { name: snap?.name })).json;
+  const restored = await call('POST', '/api/restore/apply', { id: plan.id, password: PASSWORD });
+  check(
+    `${from}: Sicherung von vor dem Update wiederhergestellt, Eintrag genau wie davor`,
+    restored.status === 200 && (await savedDoc()) === beforeUpdate,
+    snap?.name,
+  );
+  const undone = await call('POST', '/api/restore/undo', { password: PASSWORD });
+  check(`${from}: Wiederherstellung rückgängig gemacht`, undone.status === 200 && (await savedDoc()) === latest);
 } finally {
   await ctx?.close().catch(() => {});
   if (proc && proc.exitCode === null) await stop().catch(() => proc.kill());

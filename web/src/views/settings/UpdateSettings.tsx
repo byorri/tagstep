@@ -117,8 +117,9 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
     setMsg(`Erinnerung ausgeblendet, bis eine neuere Version als ${offer?.version} erscheint.`);
   };
 
-  const accessLost = u.error?.kind === 'zugang' && !!u.login.connected;
-  const needsLogin = u.error?.kind === 'zugang' && !u.login.connected;
+  const noAccess = u.error?.kind === 'zugang';
+  const accessLost = noAccess && u.login.offered && !!u.login.connected;
+  const needsLogin = noAccess && u.login.offered && !u.login.connected;
 
   const newVersion = (): ReactNode => {
     if (!u.enabled)
@@ -127,7 +128,7 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
           Diese Installation wird nicht über die App aktualisiert.{' '}
           {RELEASES_URL && (
             <a href={`${RELEASES_URL}/releases`} target="_blank" rel="noreferrer">
-              Neue Versionen auf der Beta-Seite
+              Neue Versionen auf der Download-Seite
             </a>
           )}
         </p>
@@ -152,6 +153,16 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
         )}
         {u.error?.kind === 'offline' && (
           <p className="lp-help">Letzte Suche {when(u.error.at)} fehlgeschlagen: keine Verbindung zu GitHub.</p>
+        )}
+        {(u.error?.kind === 'grenze' || (noAccess && !u.login.offered)) && (
+          <p className="lp-banner" data-tone="info">
+            {u.error?.message}
+          </p>
+        )}
+        {u.error?.kind === 'abgelaufen' && (
+          <p className="lp-banner" data-tone="warn" role="status">
+            {u.error.message}
+          </p>
         )}
         {u.error?.kind === 'ungueltig' && (
           <p className="lp-banner" data-tone="error" role="alert">
@@ -197,7 +208,7 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
             </p>
             {offer.blockedBy && (
               <p className="lp-banner" data-tone="warn">
-                Diese Version setzt {offer.blockedBy} voraus. Bitte zuerst {offer.blockedBy} von der Beta-Seite
+                Diese Version setzt {offer.blockedBy} voraus. Bitte zuerst {offer.blockedBy} von der Download-Seite
                 installieren.
               </p>
             )}
@@ -359,8 +370,9 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
             </button>
           </div>
           <p className="lp-help">
-            Bei jeder Abfrage erhält GitHub die üblichen Verbindungsdaten (zum Beispiel deine IP-Adresse) und, wenn du
-            verbunden bist, dein GitHub-Konto. Mitschriften, Bilder und Lernstand werden nie übertragen.
+            Bei jeder Abfrage erhält GitHub die üblichen Verbindungsdaten (zum Beispiel deine IP-Adresse)
+            {u.login.offered && ' und, wenn du verbunden bist, dein GitHub-Konto'}. Mitschriften, Bilder und Lernstand
+            werden nie übertragen.
           </p>
         </Setting>
       )}
@@ -368,20 +380,16 @@ export function UpdateSettings({ version, deployment }: { version: string; deplo
       {u.enabled && u.login.offered && <GitHubLogin u={u} act={act} />}
 
       {u.enabled && windows && u.atServer && (
-        <Setting
-          label="Ohne Verbindung"
-          help="Mit Dateien, die du im Browser geladen oder vom Beta-Team bekommen hast."
-        >
+        <Setting label="Ohne Verbindung" help="Mit Dateien, die du im Browser geladen hast.">
           <div className="lp-row">
             <a className="lp-btn" href={`${RELEASES_URL}/releases`} target="_blank" rel="noreferrer">
-              Beta-Seite öffnen
+              Download-Seite öffnen
             </a>
             <FilesPicker apply={apply} setMsg={setMsg} />
           </div>
           <p className="lp-help">
             Wähle drei Dateien aus demselben Release: das Setup, <code>manifest-beta.json</code> und{' '}
-            <code>manifest-beta.json.sig</code>. Danach gelten dieselben Prüfungen wie beim Laden aus der App. Die
-            Beta-Seite öffnet sich nur mit eingeladenem GitHub-Konto; ohne Konto bekommst du die Dateien vom Beta-Team.
+            <code>manifest-beta.json.sig</code>. Danach gelten dieselben Prüfungen wie beim Laden aus der App.
           </p>
         </Setting>
       )}
@@ -441,7 +449,7 @@ function DockerHint({ offer, installed, arch }: { offer: string; installed: stri
         <li>
           Von der{' '}
           <a href={`${RELEASES_URL}/releases`} target="_blank" rel="noreferrer">
-            Beta-Seite
+            Download-Seite
           </a>{' '}
           <code>{file}</code> laden.
         </li>

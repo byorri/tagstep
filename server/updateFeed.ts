@@ -6,7 +6,7 @@ import { createWriteStream, rmSync, statfsSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { type Channel, compareVersions, type Manifest, type ReleaseKey, verifyManifest } from './release.ts';
+import { type Channel, channelOf, compareVersions, type Manifest, type ReleaseKey, verifyManifest } from './release.ts';
 
 const API = 'https://api.github.com';
 // release assets redirect from api.github.com to GitHub's storage hosts; anything else is refused
@@ -38,12 +38,17 @@ type Release = { tag_name: string; html_url: string; draft: boolean; assets: Ass
 
 /** A reason the user can act on; `offline` is quiet in the interface, the others are shown. */
 export class FeedError extends Error {
-  readonly kind: 'offline' | 'zugang' | 'speichern' | 'ungueltig' | 'download';
+  readonly kind: 'offline' | 'grenze' | 'zugang' | 'speichern' | 'ungueltig' | 'abgelaufen' | 'download';
   constructor(kind: FeedError['kind'], message: string) {
     super(message);
     this.kind = kind;
   }
 }
+
+/** GitHub's limit, 60 requests an hour for all devices behind one address; 403 alone can also mean no access. */
+const overLimit = (res: Response) =>
+  res.status === 429 ||
+  (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')));
 
 /** GET with manual redirects across GitHub hosts only; the token never leaves api.github.com. */
 async function request(feed: Feed, url: string, accept: string, signal: AbortSignal): Promise<Response> {
@@ -68,12 +73,17 @@ async function request(feed: Feed, url: string, accept: string, signal: AbortSig
       current = new URL(next, current).toString();
       continue;
     }
+    if (overLimit(res))
+      throw new FeedError(
+        'grenze',
+        'Von diesem Internetanschluss kamen zu viele Abfragen an GitHub. Bitte in einer Stunde erneut versuchen.',
+      );
     if (res.status === 401 || res.status === 403 || res.status === 404)
       throw new FeedError(
         'zugang',
         feed.token
           ? 'Kein Zugriff auf die Beta-Versionen. Ist dein GitHub-Konto noch im Beta-Team?'
-          : 'Die Beta-Versionen sind nur mit Anmeldung bei GitHub abrufbar.',
+          : `GitHub gibt die Versionen gerade nicht heraus (Fehler ${res.status}). Bitte später erneut versuchen.`,
       );
     if (!res.ok) throw new FeedError('offline', `GitHub antwortet mit Fehler ${res.status}.`);
     return res;
@@ -127,6 +137,20 @@ async function listReleases(feed: Feed): Promise<Release[]> {
   );
 }
 
+const versionOf = (r: Release) => r.tag_name.replace(/^v/, '');
+
+/** The releases with a channel's manifest, highest version first: GitHub documents no order for its list. */
+function ofChannel(releases: Release[], channel: Channel): Release[] {
+  const belongs = (r: Release) => {
+    try {
+      return channelOf(versionOf(r)) === channel && r.assets.some((a) => a.name === `manifest-${channel}.json`);
+    } catch {
+      return false; // a tag that names no version
+    }
+  };
+  return releases.filter(belongs).sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
+}
+
 export type Found = {
   manifest: Manifest;
   /** the release page, for the way through the browser */
@@ -167,6 +191,9 @@ async function readManifest(
   } catch (err) {
     throw new FeedError('ungueltig', `Update-Information verworfen: ${(err as Error).message}`);
   }
+  // the tag chose this release, but only the manifest is signed
+  if (manifest.version !== versionOf(release))
+    throw new FeedError('ungueltig', `${release.tag_name}: Das Manifest gehört zu ${manifest.version}.`);
   const setup = release.assets.find((a) => a.name === manifest.windows.file && a.size === manifest.windows.size);
   return { manifest, page: release.html_url, setup, raw: { bytes, signature: sig.toString('utf8') } };
 }
@@ -177,13 +204,8 @@ export async function findVersion(
   channel: Channel,
   version: string,
 ): Promise<Found | undefined> {
-  const releases = await listReleases(o.feed);
-  const release = releases.find(
-    (r) => r.tag_name === `v${version}` && r.assets.some((a) => a.name === `manifest-${channel}.json`),
-  );
-  if (!release) return undefined;
-  const found = await readManifest(o, release, channel, undefined, o.now ?? new Date());
-  return found.manifest.version === version ? found : undefined;
+  const release = ofChannel(await listReleases(o.feed), channel).find((r) => versionOf(r) === version);
+  return release && readManifest(o, release, channel, undefined, o.now ?? new Date());
 }
 
 export type CheckResult = {
@@ -208,7 +230,7 @@ export type CheckOptions = {
 };
 
 /**
- * Looks for the newest signed manifest of each channel. Only the newest release that carries a channel's manifest
+ * Looks for the newest signed manifest of each channel. Only the highest version that carries a channel's manifest
  * counts: when it fails a check, the channel offers nothing (no fallback to an older, possibly replayed one).
  */
 export async function checkForUpdate(o: CheckOptions): Promise<CheckResult> {
@@ -216,7 +238,7 @@ export async function checkForUpdate(o: CheckOptions): Promise<CheckResult> {
   const now = o.now ?? new Date();
   const newest: Found[] = [];
   for (const channel of o.channels) {
-    const release = releases.find((r) => r.assets.some((a) => a.name === `manifest-${channel}.json`));
+    const [release] = ofChannel(releases, channel);
     if (release) newest.push(await readManifest(o, release, channel, o.lastSequence[channel], now));
   }
   const newer = newest
@@ -225,7 +247,10 @@ export async function checkForUpdate(o: CheckOptions): Promise<CheckResult> {
   const offer = newer[0];
   if (!offer) return { newest };
   if (Date.parse(offer.manifest.expires) <= now.getTime())
-    throw new FeedError('ungueltig', `Update-Information abgelaufen am ${offer.manifest.expires.slice(0, 10)}.`);
+    throw new FeedError(
+      'abgelaufen',
+      `Die Freigabe von ${offer.manifest.version} galt bis ${new Date(offer.manifest.expires).toLocaleDateString('de-DE')} und ist abgelaufen. Es wurde nichts geladen oder installiert.`,
+    );
   const minFrom = offer.manifest.minFrom;
   if (minFrom && compareVersions(o.installed, minFrom) < 0) return { newest, offer, blockedBy: minFrom };
   return { newest, offer };
