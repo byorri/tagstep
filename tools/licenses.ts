@@ -2,6 +2,7 @@
 // server's runtime packages. Written as dist/lizenzen.txt by the Vite build, so every package format carries it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { shikiNotices } from './shiki-notices.ts';
 
 type Pkg = {
   name: string;
@@ -58,10 +59,11 @@ function read(root: string, name: string, lock: Record<string, { resolved?: stri
     repository?: string | { url: string; directory?: string };
     author?: string | { name: string };
   };
-  // every licence and notice file: a NOTICE can carry notices of code the package itself took over
+  // every licence and notice file: a notice can carry notices of code the package itself took over
+  const taken = /^(notice|third-party)/i;
   const files = readdirSync(dir)
-    .filter((f) => /^(licen[cs]e|copying|notice)(\.|$|-)/i.test(f))
-    .sort((a, b) => Number(/^notice/i.test(a)) - Number(/^notice/i.test(b)) || a.localeCompare(b));
+    .filter((f) => /^(licen[cs]e|copying|notice|third-party-(licen[cs]es|notices))(\.|$|-)/i.test(f))
+    .sort((a, b) => Number(taken.test(a)) - Number(taken.test(b)) || a.localeCompare(b));
   const repository = typeof meta.repository === 'string' ? meta.repository : meta.repository?.url;
   const license = typeof meta.license === 'string' ? meta.license : (meta.license?.type ?? 'unbekannt');
   const author = typeof meta.author === 'string' ? meta.author : meta.author?.name;
@@ -84,7 +86,13 @@ function mplSource(p: Pkg): string[] {
   ];
 }
 
-export function noticesText(root: string, names: Iterable<string>, appName: string, version: string): string {
+export function noticesText(
+  root: string,
+  names: Iterable<string>,
+  appName: string,
+  version: string,
+  moduleIds: Iterable<string> = [],
+): string {
   const lock = (JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { packages: Record<string, { resolved?: string }> })
     .packages;
   const pkgs = [...new Set(names)]
@@ -115,5 +123,6 @@ export function noticesText(root: string, names: Iterable<string>, appName: stri
       p.text ?? `(Das Paket enthält keinen eigenen Lizenztext; es steht unter ${p.license}.)`,
     ].join('\n'),
   );
-  return `${[...head, '', ...body].join('\n')}\n`;
+  const shiki = shikiNotices(root, moduleIds).map((s) => `${'='.repeat(78)}\n${s}`);
+  return `${[...head, '', ...body, ...shiki].join('\n')}\n`;
 }
