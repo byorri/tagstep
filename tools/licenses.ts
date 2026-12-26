@@ -33,27 +33,28 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 /** Archive with the source of the MPL-2.0 packages, next to the setup and the images; named as before the rename. */
 export const mplArchive = (version: string) => `lernpilot-${version}-mpl-quellen.tar`;
 
-/** 'C:/x/node_modules/a/node_modules/@b/c/d.js' → '@b/c' (the innermost package). */
+/**
+ * Folder of the innermost package in node_modules: 'C:/x/node_modules/a/node_modules/@b/c/d.js' → 'a/node_modules/@b/c'.
+ * The folder and not the name, because a package can be there in two versions.
+ */
 export function packageOf(id: string): string | null {
-  const parts = id.replaceAll('\\', '/').split('/node_modules/');
-  if (parts.length < 2) return null;
-  const rest = parts.at(-1)?.split('/') ?? [];
-  return rest[0]?.startsWith('@') ? `${rest[0]}/${rest[1]}` : (rest[0] ?? null);
+  return /\/node_modules\/((?:.*\/node_modules\/)?(?:@[^/]+\/)?[^/]+)/.exec(id.replaceAll('\\', '/'))?.[1] ?? null;
 }
 
-/** Packages the server needs at runtime, from the lockfile (entries not marked dev). */
+/** Packages the server needs at runtime as folders in node_modules, from the lockfile (entries not marked dev). */
 export function runtimePackages(root: string): string[] {
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as {
     packages: Record<string, { dev?: boolean }>;
   };
   return Object.entries(lock.packages)
     .filter(([path, p]) => path.startsWith('node_modules/') && !p.dev)
-    .map(([path]) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length));
+    .map(([path]) => path.slice('node_modules/'.length));
 }
 
-function read(root: string, name: string, lock: Record<string, { resolved?: string }>): Pkg {
-  const dir = join(root, 'node_modules', name);
+function read(root: string, folder: string, lock: Record<string, { resolved?: string }>): Pkg {
+  const dir = join(root, 'node_modules', folder);
   const meta = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+    name: string;
     version: string;
     license?: string | { type: string };
     repository?: string | { url: string; directory?: string };
@@ -73,7 +74,8 @@ function read(root: string, name: string, lock: Record<string, { resolved?: stri
       ? `MIT License\n\nCopyright (c) ${author}\n\n${MIT}`
       : null;
   const directory = typeof meta.repository === 'string' ? undefined : meta.repository?.directory;
-  return { name, version: meta.version, license, repository, directory, resolved: lock[`node_modules/${name}`]?.resolved, text };
+  const resolved = lock[`node_modules/${folder}`]?.resolved;
+  return { name: meta.name, version: meta.version, license, repository, directory, resolved, text };
 }
 
 /** Where the source of one MPL package in exactly this version lies: its repository at the release tag, and the npm archive. */
@@ -88,17 +90,19 @@ function mplSource(p: Pkg): string[] {
 
 export function noticesText(
   root: string,
-  names: Iterable<string>,
+  folders: Iterable<string>,
   appName: string,
   version: string,
   moduleIds: Iterable<string> = [],
 ): string {
   const lock = (JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { packages: Record<string, { resolved?: string }> })
     .packages;
-  const pkgs = [...new Set(names)]
-    .filter((n) => existsSync(join(root, 'node_modules', n, 'package.json')))
-    .sort()
-    .map((n) => read(root, n, lock));
+  const found = [...new Set(folders)]
+    .filter((f) => existsSync(join(root, 'node_modules', f, 'package.json')))
+    .map((f) => read(root, f, lock));
+  const pkgs = [...new Map(found.map((p) => [`${p.name} ${p.version}`, p])).entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([, p]) => p);
   const missing = pkgs.filter((p) => !p.text).map((p) => `${p.name} (${p.license})`);
   if (missing.length) console.warn(`lizenzen.txt: ohne Lizenztext im Paket: ${missing.join(', ')}`);
   const head = [
