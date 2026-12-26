@@ -23,7 +23,6 @@ export function AboutSection({ version }: { version: string }) {
               </a>
             </li>
           )}
-          {/* the closed beta reports in its private repository; a public build names none and shows no link */}
           {RELEASES_URL && (
             <li>
               <a href={`${RELEASES_URL}/blob/main/FEEDBACK.md`} target="_blank" rel="noreferrer">

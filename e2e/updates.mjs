@@ -1,6 +1,6 @@
 // The update function in a real browser (Microsoft Edge via playwright-core), against e2e/update-server.ts: a
-// simulated GitHub, never the real one. Walks through consent, check, sign-in with a code, download, the dialog and
-// the hand-over to the starter; then the view from another device (dark, phone size) and Docker.
+// simulated GitHub, never the real one. Walks through consent, check, download, the dialog and the hand-over to the
+// starter; then the view from another device (dark, phone size) and Docker, there also the sign-in with a code.
 // Screenshots in test-results/updates. Usage: node e2e/updates.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -111,12 +111,33 @@ const browser = await chromium.launch({ channel: 'msedge' });
     await shot(page, 'w2-verfuegbar');
   });
 
-  await step('Mit GitHub verbinden zeigt den Code und danach das Konto', async () => {
-    await s.getByRole('button', { name: 'Mit GitHub verbinden' }).click();
-    await s.getByText('WDJB-MJHT').waitFor();
-    await shot(page, 'w3-code');
-    await s.getByText('Verbunden als').waitFor({ timeout: 30_000 });
-    await s.getByRole('button', { name: 'Verbindung trennen' }).waitFor();
+  await step('Ohne Anmeldung bei GitHub: keine Verbindung angeboten, der Weg über Dateien bleibt', async () => {
+    expect(!(await s.getByText('GitHub-Verbindung').count()), 'GitHub-Verbindung wird angeboten');
+    expect(!(await s.getByText('dein GitHub-Konto', { exact: false }).count()), 'Hinweis auf ein GitHub-Konto');
+    await s.getByRole('link', { name: 'Download-Seite öffnen' }).waitFor();
+  });
+
+  await step('Abfragegrenze und abgelaufene Freigabe: verständliche Meldung, kein Alarm', async () => {
+    const answers = {
+      grenze: 'Von diesem Internetanschluss kamen zu viele Abfragen an GitHub.',
+      abgelaufen: 'Die Freigabe von 0.7.0-beta.3 galt bis 19.3.2027 und ist abgelaufen.',
+    };
+    for (const [kind, message] of Object.entries(answers)) {
+      await page.route('**/api/updates/check', async (route) => {
+        const now = await (await ctx.request.get(`${base}/api/updates`)).json();
+        await route.fulfill({
+          json: { ...now, offer: undefined, error: { kind, message, at: new Date().toISOString() } },
+        });
+      });
+      await s.getByRole('button', { name: 'Jetzt suchen' }).click();
+      await s.getByText(message).waitFor();
+      expect(!(await s.getByText('nicht vertrauenswürdig', { exact: false }).count()), `${kind}: falscher Alarm`);
+      expect(!(await s.getByText('Du hast die neueste Version.').count()), `${kind}: „neueste Version“ steht da`);
+      await shot(page, `w3-${kind}`);
+      await page.unroute('**/api/updates/check');
+    }
+    await s.getByRole('button', { name: 'Jetzt suchen' }).click();
+    await s.getByText('0.7.0-beta.3 ist verfügbar').waitFor();
   });
 
   await step('Update laden zeigt den Fortschritt und dann die Installation', async () => {
@@ -304,8 +325,15 @@ const browser = await chromium.launch({ channel: 'msedge' });
     await shot(page, 'd1-docker');
     const v = await axe(page);
     expect(!v.length, v.join(', '));
-    expect(!errors.length, errors.join('; '));
   });
+  await step('Privates Repository: Mit GitHub verbinden zeigt den Code und danach das Konto', async () => {
+    await s.getByRole('button', { name: 'Mit GitHub verbinden' }).click();
+    await s.getByText('WDJB-MJHT').waitFor();
+    await shot(page, 'd2-code');
+    await s.getByText('Verbunden als').waitFor({ timeout: 30_000 });
+    await s.getByRole('button', { name: 'Verbindung trennen' }).waitFor();
+  });
+  await step('Keine Fehler in der Browser-Konsole (Docker)', async () => expect(!errors.length, errors.join('; ')));
   await ctx.close();
   await stopServer(server);
 }

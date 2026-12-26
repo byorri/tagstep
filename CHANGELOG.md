@@ -4,6 +4,17 @@ Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt 
 
 ## [Unveröffentlicht]
 
+Geändert:
+- **Updates ohne GitHub-Konto:** Tagstep sucht neue Versionen jetzt im öffentlichen Repository `byorri/tagstep`. Eine Anmeldung bei GitHub
+  gibt es nicht mehr. Eine gespeicherte Anmeldung löscht Tagstep beim ersten Start.
+- Gehst du danach auf 0.7.0-beta.6 zurück, verbindest du GitHub dort neu.
+
+Behoben:
+- **Zu viele Abfragen:** GitHub erlaubt nur eine begrenzte Zahl je Stunde und Internetanschluss. Tagstep sagt das jetzt, statt zur Anmeldung
+  zu raten.
+- **Abgelaufene Freigabe:** Tagstep nennt das Datum, statt die Version als nicht vertrauenswürdig zu melden. Geladen oder installiert wird
+  sie weiterhin nicht.
+
 Lizenzen:
 - **Hinweise zu Software anderer** nennen jetzt auch die Urheber der Syntaxhervorhebung, der Farbschemata für Code und der Teile, die
   der Formatierer Prettier mitbringt.

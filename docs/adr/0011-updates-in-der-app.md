@@ -2,6 +2,7 @@
 
 - Status: **angenommen** (18.12.2026, umgesetzt in 0.7.0-beta.3: Variante B mit A als Rückfallweg)
 - Ergänzt: ADR 0009 (Release- und Update-Infrastruktur), ADR 0007 (Windows), ADR 0008 (Docker), ADR 0010 (Sicherung)
+- Geändert durch: ADR 0016 (öffentliches Repository, keine Anmeldung; ersetzt Punkt 3 und führt Punkt 5 aus)
 
 ## Kontext
 

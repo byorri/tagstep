@@ -13,8 +13,7 @@
   "release": {
     "note": "OFFEN = noch nicht festgelegt. Werkzeuge verweigern Uploads, solange ein Wert OFFEN ist, und die App zeigt keinen Link dorthin.",
     "sourceRepository": "byorri/tagstep",
-    "releaseRepository": "OFFEN",
-    "githubAppClientId": "OFFEN",
+    "releaseRepository": "byorri/tagstep",
     "image": "OFFEN",
     "keys": [
       {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DEVELOPER, PRODUCT, RELEASES_URL, SOURCE_URL } from '../shared/product.ts';
+import { DEVELOPER, PRODUCT, SOURCE_URL } from '../shared/product.ts';
 // @ts-expect-error plain JS module of the package tools
 import { textHits } from '../tools/package/privacy.mjs';
 import { ByorriLink } from '../web/src/components/ByorriLink.tsx';
@@ -29,12 +29,11 @@ describe('Über Tagstep', () => {
     expect(text).toContain(`${PRODUCT.copyright}. Freie Software ohne jede Gewährleistung.`);
   });
 
-  it('leads to each place once; feedback of the closed beta stays in its private repository', () => {
+  it('leads to each place once; feedback starts with the guide, not with an empty issue', () => {
     expect(links).toEqual({
       'byorri., Entwicklerwebsite': 'https://byorri.dev/',
       Quellcode: SOURCE_URL,
-      // the public source names no release repository: no feedback link there
-      ...(RELEASES_URL && { Feedback: `${RELEASES_URL}/blob/main/FEEDBACK.md` }),
+      Feedback: 'https://github.com/byorri/tagstep/blob/main/FEEDBACK.md',
       Kontakt: `mailto:${PRODUCT.contact}`,
       Lizenztext: '/lizenz.txt',
       'Verwendete Open-Source-Bausteine': '/lizenzen.txt',

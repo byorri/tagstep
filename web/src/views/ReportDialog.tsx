@@ -143,10 +143,9 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
           {done && (
             <>
               <Icon name={done === FAILED ? 'warn' : 'check'} size={18} /> {done}{' '}
-              {/* the closed beta reports in its private repository; a public build names none */}
               {RELEASES_URL && (
                 <a href={`${RELEASES_URL}/blob/main/FEEDBACK.md`} target="_blank" rel="noreferrer">
-                  Zum Meldeweg der Beta
+                  Zum Meldeweg
                 </a>
               )}
             </>
