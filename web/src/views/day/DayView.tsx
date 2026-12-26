@@ -5,9 +5,10 @@ import { StableLabel } from '../../components/StableLabel.tsx';
 import type { LpEditor } from '../../editor/schema.tsx';
 import { fmtDate, fmtLong, holidayName, isoWeek, localToday, nextWorkday, weekdayName } from '../../lib/dates.ts';
 import { SAVED_EVENT } from '../../lib/events.ts';
-import { useMedia, useOnline } from '../../lib/hooks.ts';
+import { useMedia } from '../../lib/hooks.ts';
 import { dayHref, printHref, weekHref } from '../../lib/route.ts';
 import { VersionsDialog } from '../VersionsDialog.tsx';
+import { BackupHint } from './BackupHint.tsx';
 import { DayEditor } from './DayEditor.tsx';
 import { DayRail } from './DayRail.tsx';
 import { SaveStatus } from './SaveStatus.tsx';
@@ -34,7 +35,6 @@ export function DayView({
   // the rail sits beside the text only where both fit; otherwise it opens over the page on request
   const roomy = useMedia('(min-width: 1200px)');
   const phone = useMedia('(max-width: 520px)');
-  const online = useOnline();
   const holiday = holidayName(date);
   const showRail = !focus && (roomy || railOpen);
   const dueCount = useDueQuestions(date === localToday());
@@ -72,7 +72,8 @@ export function DayView({
             </a>
           </div>
           <div className="lp-dayhead__tools">
-            <SaveStatus state={state} online={online} />
+            <SaveStatus state={state} />
+            {!focus && <BackupHint />}
             {!roomy && !focus && (
               <button
                 type="button"
@@ -154,15 +155,18 @@ export function DayView({
           </p>
         )}
         {/* a real risk of losing text: worth a line of its own, the only state change that may move the page */}
-        {state.localFailed && (
+        {state.onDevice === 'abgelehnt' && (
           <div className="lp-banner" data-tone="warn" role="alert">
-            Nicht auf diesem Gerät gesichert: Der Browser-Speicher nimmt gerade nichts an (voll oder gesperrt). Den Tab
-            erst schließen, wenn wieder „Gespeichert“ steht.
+            Nicht auf diesem Gerät gespeichert: Der Browser-Speicher nimmt gerade nichts an (voll oder gesperrt). Den
+            Tab erst schließen, wenn wieder „Gespeichert“ steht.
           </div>
         )}
         {state.status === 'fehler' && state.error && (
           <div className="lp-banner" data-tone="warn" role="alert">
-            {state.error}. Dein Text ist auf diesem Gerät gesichert und wird erneut gesendet.
+            {state.error}.{' '}
+            {state.onDevice === 'ja'
+              ? 'Dein Text ist auf diesem Gerät gespeichert und wird erneut gesendet.'
+              : 'Es wird erneut versucht.'}
           </div>
         )}
 

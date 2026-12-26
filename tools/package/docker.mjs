@@ -53,7 +53,7 @@ for (const arch of ['arm64', 'amd64']) {
 }
 // the base's own Node version, not the one of the Windows package: its licence goes into LIZENZEN/Node.js.txt
 const nodeVersion = wsl('docker', 'run', '--rm', '--platform', 'linux/amd64', '--entrypoint', 'node', base, '-v').trim();
-writeFileSync(join(ctx, 'tools', 'package', 'node-v24.22.3-LICENSE.txt'), await nodeLicence(nodeVersion));
+writeFileSync(join(ctx, 'tools', 'package', 'node-v24.24.0-LICENSE.txt'), await nodeLicence(nodeVersion));
 console.log(`Node.js ${nodeVersion} im Basis-Abbild`);
 const sources = `lernpilot-${version}-docker-quellen.tar`;
 const cache = join(dirname(OUT), 'quellen-cache'); // next to the release folder: not shipped, shared by builds

@@ -539,3 +539,125 @@
     margin-top: var(--space-2);
   }
 }
+
+/* ---------- bug report: what goes in on the left, exactly the text that leaves on the right ---------- */
+.lp-report__body {
+  margin-top: var(--space-4);
+  display: grid;
+  grid-template-columns: 19.5rem minmax(0, 1fr);
+  gap: var(--space-5);
+}
+.lp-report__form {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.lp-report__form :is(p, small) {
+  margin: 0;
+}
+.lp-report__happened {
+  display: grid;
+  gap: var(--space-1);
+}
+.lp-report :is(.lp-report__happened > span, legend, summary, .lp-report__text > span) {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.lp-report__happened textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  resize: vertical;
+}
+.lp-report fieldset {
+  min-width: 0;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 0;
+}
+.lp-report legend {
+  padding: 0;
+}
+.lp-report fieldset label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h);
+  font-size: var(--text-md);
+  line-height: 1.3;
+  cursor: pointer;
+}
+.lp-report fieldset input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.lp-report small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.lp-report summary {
+  min-height: var(--control-h-sm);
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+.lp-report__text {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
+}
+.lp-report__text section {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  overflow-y: auto;
+}
+.lp-report__text pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lp-report .lp-dialog__working a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+}
+.lp-report .lp-dialog__working svg {
+  color: var(--color-ok);
+  vertical-align: text-bottom;
+}
+@container dialog (width < 44rem) {
+  .lp-report__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-report__text section {
+    min-height: 12rem;
+  }
+  /* the buttons come after the text, so nobody passes the preview without seeing it */
+  .lp-report .lp-dialog__actions {
+    position: static;
+    display: grid;
+    justify-content: stretch;
+  }
+  .lp-report .lp-dialog__working {
+    order: -2;
+  }
+  .lp-report .lp-btn {
+    justify-content: center;
+  }
+  .lp-report .lp-btn--primary {
+    order: -1;
+  }
+}

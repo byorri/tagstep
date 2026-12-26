@@ -108,6 +108,10 @@
   flex: none;
   width: calc(var(--lp-frame-width) * var(--lp-frame-scale, 1));
 }
+/* only marks the place of a frame that React does not make itself (sandboxProcess.ts) */
+.lp-frame__holder {
+  display: contents;
+}
 .lp-frame iframe {
   display: block;
   width: 100%;

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { UpdateStatus } from '../../server/updates.ts';
 import { APP_NAME } from '../../shared/product.ts';
 import { ApiError, api, flushUploads } from './api.ts';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { Icon } from './components/Icon.tsx';
 import { applyCodeLanguages, type CodeLanguages } from './editor/languages.ts';
 import { localToday } from './lib/dates.ts';
@@ -23,6 +24,7 @@ import { requestPersistentStorage } from './local.ts';
 import { syncOtherDrafts } from './sync.ts';
 import { CommandPalette } from './views/CommandPalette.tsx';
 import { DayView } from './views/day/DayView.tsx';
+import { ErrorView } from './views/ErrorView.tsx';
 import { HelpDialog } from './views/HelpDialog.tsx';
 import { LoginView } from './views/LoginView.tsx';
 import { MarkersView } from './views/MarkersView.tsx';
@@ -313,7 +315,12 @@ export function App() {
               </button>
             </div>
           )}
-          {view}
+          <ErrorBoundary
+            at={location.hash}
+            fallback={(retry) => <ErrorView key={openDay} date={openDay ?? undefined} onRetry={retry} />}
+          >
+            {view}
+          </ErrorBoundary>
         </main>
         {palette && (
           <CommandPalette

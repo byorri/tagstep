@@ -3,17 +3,20 @@
 // writes screenshots to test-results/ and prints PASS/FAIL per scenario. Usage: npm run e2e
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright-core';
 import { nextLessonDay } from '../shared/calendar.ts';
 import { DOC_FORMAT } from '../shared/document.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(ROOT, 'test-results');
+// two browsers side by side: node node_modules/vite/bin/vite.js build, then E2E_BUILT=1 and for the second one also
+// E2E_CHANNEL=chrome E2E_PORT=8446 E2E_OUT=chrome
+const OUT = join(ROOT, 'test-results', process.env.E2E_OUT ?? '');
 mkdirSync(OUT, { recursive: true });
-const PORT = 8436;
+const PORT = Number(process.env.E2E_PORT ?? 8436);
 const BASE = `http://localhost:${PORT}`;
 const TEST_PASSWORD = 'e2e-test-passwort'; // test-only password for the throwaway e2e data folder
 const HOME = mkdtempSync(join(tmpdir(), 'lernpilot-e2e-'));
@@ -53,11 +56,13 @@ const assert = (c, msg) => {
 
 // ---------- server ----------
 // the server serves dist/: test what the code says now, not an older build
-const built = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], {
-  cwd: ROOT,
-  encoding: 'utf8',
-});
-if (built.status !== 0) throw new Error('Build fehlgeschlagen:\n' + built.stderr);
+if (!process.env.E2E_BUILT) {
+  const built = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  if (built.status !== 0) throw new Error('Build fehlgeschlagen:\n' + built.stderr);
+}
 const imp = spawnSync(process.execPath, ['e2e/seed.ts'], { cwd: ROOT, env, encoding: 'utf8' });
 console.log(imp.stdout.trim() || imp.stderr.trim());
 const server = spawn(process.execPath, ['server/main.ts'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -71,7 +76,8 @@ for (let i = 0; i < 50; i++) {
   await new Promise((r) => setTimeout(r, 200));
 }
 
-const browserOpts = { channel: 'msedge', headless: true };
+// E2E_CHANNEL=chrome: the same run in Chrome
+const browserOpts = { channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true };
 const userDir = mkdtempSync(join(tmpdir(), 'lernpilot-e2e-browser-'));
 const tempDirs = [HOME, userDir];
 let ctx = await chromium.launchPersistentContext(userDir, {
@@ -150,6 +156,8 @@ const pngBytes = (p, color, w = 320, h = 200) =>
 // ---------- scenarios ----------
 await step('Einrichtung: Passwort direkt am Server-PC festlegen', async () => {
   await page.goto(BASE);
+  const maker = page.getByRole('link', { name: 'byorri., Entwicklerwebsite' });
+  assert((await maker.getAttribute('href')) === 'https://byorri.dev/', 'Entwicklermarke führt woanders hin');
   await page.getByLabel('Neues Passwort (mindestens 8 Zeichen)').fill(TEST_PASSWORD);
   await page.getByLabel('Passwort wiederholen').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Passwort festlegen' }).click();
@@ -793,85 +801,94 @@ await step('Bezug übersteht Ausschneiden und Einfügen von Frage und Block', as
   return `Bezug ${source.id} → ${s2.id}`;
 });
 
-await step('Gleich aussehender Text von anderswo übernimmt keinen Bezug, die eigene Kopie schon', async () => {
-  const find = (list, ok) => {
-    for (const b of list) {
-      if (ok(b)) return b;
-      const inner = b.children?.length && find(b.children, ok);
-      if (inner) return inner;
-    }
-    return null;
-  };
-  const isQuestion = (b) => b.type === 'callout' && docText([b]).includes('Warum steht das hier so?');
-  const before = (await serverDay('2026-12-14')).doc;
-  const question = find(before, isQuestion);
-  const source = find(before, (b) => b.id === question.props.about);
-  // the same selection as before, cut through the editor's own handlers into a clipboard the test can read
-  await page.locator(`[data-id="${question.id}"] .lp-callout__body`).first().click();
-  await page.keyboard.press('Home');
-  const sourceText = await page.locator(`[data-id="${source.id}"] .bn-inline-content`).first().textContent();
-  const picked = () => page.evaluate(() => getSelection()?.toString() ?? '');
-  for (let i = 0; i < 20 && !(await picked()).includes(sourceText.slice(0, 20)); i++)
-    await page.keyboard.press('Shift+ArrowDown');
-  await page.keyboard.press('Shift+End');
-  const types = await page.evaluate(() => {
-    const dt = new DataTransfer();
-    document
-      .querySelector('.ProseMirror')
-      .dispatchEvent(new ClipboardEvent('cut', { clipboardData: dt, bubbles: true, cancelable: true }));
-    window.lpClip = Object.fromEntries(dt.types.map((t) => [t, dt.getData(t)]));
-    return dt.types;
-  });
-  assert(
-    types.includes('application/x-lernpilot-copy') && types.includes('blocknote/html'),
-    'Zwischenablage: ' + types.join(),
-  );
-  await page.keyboard.press('Control+End');
-  await page.keyboard.press('Enter');
-  const paste = (own) =>
-    page.evaluate((own) => {
-      const dt = new DataTransfer();
-      for (const [t, v] of Object.entries(window.lpClip)) {
-        if (own) dt.setData(t, v);
-        // the same text without where it came from: no mark of this copy, no block ids
-        else if (t !== 'application/x-lernpilot-copy') dt.setData(t, v.replace(/\sdata-id="[^"]*"/g, ''));
+await step(
+  'Gleich aussehender Text von anderswo übernimmt keinen Bezug, die eigene Kopie schon, auch ohne HTTPS',
+  async () => {
+    // like a browser that opens the app by plain http in the home network; the reload below brings it back
+    await page.evaluate(
+      () => void Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true }),
+    );
+    const find = (list, ok) => {
+      for (const b of list) {
+        if (ok(b)) return b;
+        const inner = b.children?.length && find(b.children, ok);
+        if (inner) return inner;
       }
+      return null;
+    };
+    const isQuestion = (b) => b.type === 'callout' && docText([b]).includes('Warum steht das hier so?');
+    const before = (await serverDay('2026-12-14')).doc;
+    const question = find(before, isQuestion);
+    const source = find(before, (b) => b.id === question.props.about);
+    // the same selection as before, cut through the editor's own handlers into a clipboard the test can read
+    await page.locator(`[data-id="${question.id}"] .lp-callout__body`).first().click();
+    await page.keyboard.press('Home');
+    const sourceText = await page.locator(`[data-id="${source.id}"] .bn-inline-content`).first().textContent();
+    const picked = () => page.evaluate(() => getSelection()?.toString() ?? '');
+    for (let i = 0; i < 20 && !(await picked()).includes(sourceText.slice(0, 20)); i++)
+      await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+End');
+    const types = await page.evaluate(() => {
+      const dt = new DataTransfer();
       document
         .querySelector('.ProseMirror')
-        .dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    }, own);
-  // the same content, but not from this editor's copy (another app, another tab)
-  assert(
-    await page.evaluate((id) => window.lpClip['blocknote/html'].includes(`data-id="${id}"`), source.id),
-    'Zwischenablage trägt die Kennungen nicht als data-id',
-  );
-  await paste(false);
-  await waitSaved();
-  const foreign = (await serverDay('2026-12-14')).doc;
-  assert(!find(foreign, (b) => b.id === source.id), 'Block wurde nicht ausgeschnitten');
-  assert(
-    find(foreign, isQuestion)?.props.about === source.id,
-    'Bezug folgte fremdem Text: ' + find(foreign, isQuestion)?.props.about,
-  );
-  await page.keyboard.press('Control+z');
-  await waitSaved();
-  assert(!find((await serverDay('2026-12-14')).doc, isQuestion), 'Rückgängig hat das fremde Einfügen nicht entfernt');
-  await paste(true);
-  await waitSaved();
-  const own = (await serverDay('2026-12-14')).doc;
-  const all = (list) => list.flatMap((b) => [b, ...all(b.children ?? [])]);
-  const linked = all(own).filter((b) => b.type === 'callout' && b.props.about === source.id);
-  assert(
-    !linked.length,
-    `${linked.length} Fragen zeigen nach dem eigenen Einfügen noch auf den ausgeschnittenen Block`,
-  );
-  const target = all(own).find((b) => all(own).some((q) => isQuestion(q) && q.props.about === b.id));
-  assert(
-    target && JSON.stringify(target.content) === JSON.stringify(source.content),
-    'eigene Kopie: Bezug nicht übernommen',
-  );
-  return `fremd: Bezug bleibt ${source.id}; eigene Kopie: → ${target.id}`;
-});
+        .dispatchEvent(new ClipboardEvent('cut', { clipboardData: dt, bubbles: true, cancelable: true }));
+      window.lpClip = Object.fromEntries(dt.types.map((t) => [t, dt.getData(t)]));
+      return dt.types;
+    });
+    assert(
+      types.includes('application/x-lernpilot-copy') && types.includes('blocknote/html'),
+      'Zwischenablage: ' + types.join(),
+    );
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    const paste = (own) =>
+      page.evaluate((own) => {
+        const dt = new DataTransfer();
+        for (const [t, v] of Object.entries(window.lpClip)) {
+          if (own) dt.setData(t, v);
+          // the same text without where it came from: no mark of this copy, no block ids
+          else if (t !== 'application/x-lernpilot-copy') dt.setData(t, v.replace(/\sdata-id="[^"]*"/g, ''));
+        }
+        document
+          .querySelector('.ProseMirror')
+          .dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, own);
+    // the same content, but not from this editor's copy (another app, another tab)
+    assert(
+      await page.evaluate((id) => window.lpClip['blocknote/html'].includes(`data-id="${id}"`), source.id),
+      'Zwischenablage trägt die Kennungen nicht als data-id',
+    );
+    await paste(false);
+    await waitSaved();
+    const foreign = (await serverDay('2026-12-14')).doc;
+    assert(!find(foreign, (b) => b.id === source.id), 'Block wurde nicht ausgeschnitten');
+    assert(
+      find(foreign, isQuestion)?.props.about === source.id,
+      'Bezug folgte fremdem Text: ' + find(foreign, isQuestion)?.props.about,
+    );
+    await page.keyboard.press('Control+z');
+    await waitSaved();
+    assert(!find((await serverDay('2026-12-14')).doc, isQuestion), 'Rückgängig hat das fremde Einfügen nicht entfernt');
+    await paste(true);
+    await waitSaved();
+    const own = (await serverDay('2026-12-14')).doc;
+    const all = (list) => list.flatMap((b) => [b, ...all(b.children ?? [])]);
+    const linked = all(own).filter((b) => b.type === 'callout' && b.props.about === source.id);
+    assert(
+      !linked.length,
+      `${linked.length} Fragen zeigen nach dem eigenen Einfügen noch auf den ausgeschnittenen Block`,
+    );
+    const target = all(own).find((b) => all(own).some((q) => isQuestion(q) && q.props.about === b.id));
+    assert(
+      target && JSON.stringify(target.content) === JSON.stringify(source.content),
+      'eigene Kopie: Bezug nicht übernommen',
+    );
+    await page.reload();
+    await editor().waitFor();
+    return `fremd: Bezug bleibt ${source.id}; eigene Kopie: → ${target.id}`;
+  },
+);
 
 await step('Wiedervorlage überspringt einen als Urlaub markierten Tag', async () => {
   const off = nextLessonDay(TODAY);
@@ -2631,6 +2648,100 @@ await step('Ohne Sicherheitssperre oder eigenen Prozess bleibt JavaScript aus, d
   return out.join(', ') + ': JavaScript aus, Mitschrift gespeichert';
 });
 
+await step('Aufwendiges HTML und CSS: ein Lauf daneben startet, die App bleibt bedienbar', async () => {
+  const day = '2026-10-08';
+  // keeps the process of the previews busy without any script: thousands of :has() matches, laid out again and again
+  const rules = Array.from(
+    { length: 400 },
+    (_, i) => `div:has(> div:nth-child(${i + 2}n) ~ div) div { color: rgb(${i % 255}, 0, 0) }`,
+  );
+  const css = [...rules, 'body { animation: b 0.2s infinite }', '@keyframes b { 50% { font-size: 19px } }'].join('\n');
+  await putDay(day, [
+    heading('schwer-h', 'Schwer'),
+    code('schwer-html', 'html', '<div><div><div>x</div><div>y</div></div></div>\n'.repeat(1500)),
+    code('schwer-css', 'css', css),
+    preview('schwer-p'),
+    heading('leicht-h', 'Leicht'),
+    code('leicht-js', 'javascript', "console.log('fertig')"),
+    preview('leicht-p'),
+  ]);
+  const b = await chromium.launch(browserOpts);
+  const p = await (await b.newContext()).newPage();
+  await p.goto(BASE);
+  await p.getByLabel('Passwort').fill(TEST_PASSWORD);
+  await p.getByRole('button', { name: 'Anmelden' }).click();
+  await p.goto(BASE + '/#/tag/' + day);
+  await p.locator('.lp-preview').nth(1).waitFor();
+  await p.evaluate(() => document.querySelector('.lp-preview').scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(4000);
+  // no mouse: it would scroll the heavy preview out of sight, and the browser stops drawing it then
+  const press = () =>
+    p.evaluate(() =>
+      [...document.querySelectorAll('.lp-preview')[1].querySelectorAll('button')]
+        .find((el) => el.textContent.includes('Ausführen'))
+        .click(),
+    );
+  await p.evaluate(() => {
+    window.longest = 0;
+    let last = performance.now();
+    setInterval(() => {
+      window.longest = Math.max(window.longest, performance.now() - last);
+      last = performance.now();
+    }, 20);
+  });
+  await press();
+  const light = p.locator('.lp-preview').nth(1);
+  await light
+    .locator('.lp-preview__log li', { hasText: 'fertig' })
+    .waitFor({ timeout: 20000 })
+    .catch(async () => {
+      throw new Error('kein Lauf: ' + (await light.innerText()).replace(/\n+/g, ' | '));
+    });
+  const longest = Math.round(await p.evaluate(() => window.longest));
+  await b.close();
+  assert(longest < 450, `die App stand ${longest} ms still`);
+  return `längster Stillstand der App ${longest} ms`;
+});
+
+await step('Vorschau-Prozess von einem Nachbarn aufgehalten: warten, nicht dem Skript die Schuld geben', async () => {
+  const day = '2026-11-23';
+  await putDay(day, [
+    heading('lang-h', 'Aufgehalten'),
+    code('lang-js', 'javascript', "console.log('fertig')"),
+    preview('lang-p'),
+  ]);
+  const b = await chromium.launch(browserOpts);
+  const c = await b.newContext();
+  // what the frame says arrives late, as beside heavy CSS: the start, the answer before the code goes out, the first output
+  await c.addInitScript(() => {
+    const late = new WeakSet();
+    window.addEventListener('message', (e) => {
+      if (window !== top || late.has(e) || e.data?.lp !== 1) return;
+      e.stopImmediatePropagation();
+      const again = new MessageEvent('message', { data: e.data, source: e.source, origin: e.origin });
+      late.add(again);
+      setTimeout(() => window.dispatchEvent(again), e.data.kind === 'ready' ? 2000 : 4500);
+    });
+  });
+  const p = await c.newPage();
+  await p.goto(BASE);
+  await p.getByLabel('Passwort').fill(TEST_PASSWORD);
+  await p.getByRole('button', { name: 'Anmelden' }).click();
+  await p.goto(BASE + '/#/tag/' + day);
+  const box = p.locator('.lp-preview');
+  await box.getByRole('button', { name: 'Ausführen' }).click();
+  const seen = new Set();
+  const t = Date.now();
+  while (Date.now() - t < 16000 && !(await box.locator('.lp-preview__log li', { hasText: 'fertig' }).count())) {
+    for (const said of await box.locator('.lp-frame__hung').allInnerTexts()) seen.add(said);
+    await p.waitForTimeout(100);
+  }
+  const took = Date.now() - t;
+  await b.close();
+  assert(!seen.size && took < 16000, `nach ${took} ms: ${[...seen].join(' | ') || 'nichts'}`);
+  return `lief nach ${(took / 1000).toFixed(1)} s`;
+});
+
 await step('Viele Ausgaben über längere Zeit: kein falscher Halt', async () => {
   const day = '2026-11-07';
   // 320 lines over 16 s: the shim's own limit (300) is reached, heartbeats come between the lines
@@ -2705,22 +2816,211 @@ await step('Blockierendes Skript ohne Schleife: nach 3 s angehalten, die App ble
   await shot('33-vorschau-angehalten');
   assert(ticks >= 15, 'App blockiert, während der Rahmen hängt: ' + ticks + ' Ticks in 2 s');
   assert(!(await page.locator('.lp-preview iframe').count()), 'hängender Rahmen noch da');
-  // the stopped script still runs in the browser (Edge may give the next frame the same process): the next run
-  // says so instead of "offline"; reloading keeps the notes (whether it frees the process is up to the browser)
+  // the stopped script has really ended: the same code runs, and is stopped, again
   await page.locator('.lp-preview').getByRole('button', { name: 'Ausführen' }).click();
-  await page
-    .locator('.lp-frame__hung', { hasText: 'noch mit dem angehaltenen Skript' })
-    .waitFor({ timeout: 6000 })
-    .catch(async (e) => {
-      // "Angehalten" here means a fresh process: the script ran and was stopped a second time
-      const shown = await page.locator('.lp-preview').innerText({ timeout: 2000 });
-      throw new Error(`Zweiter Lauf: ${e.message.split('\n')[0]} / Vorschau: ${shown.replace(/\n+/g, ' | ')}`);
-    });
-  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Seite neu laden' }).click()]);
-  await page.locator('.lp-preview').waitFor();
-  assert(await page.getByText('weiter', { exact: false }).count(), 'Text nach dem Neuladen weg');
+  await page.locator('.lp-frame__hung').waitFor({ state: 'detached' });
+  await page.locator('.lp-frame__hung', { hasText: 'Angehalten' }).waitFor({ timeout: 8000 });
   return `angehalten nach ${(stoppedAfter / 1000).toFixed(1)} s, App ${ticks} Ticks in 2 s`;
 });
+
+await step('Ohne Verbindung vor dem ersten Lauf: die Vorschau nennt den richtigen Grund, danach läuft es', async () => {
+  const day = '2026-10-07';
+  await putDay(day, [
+    heading('netz-h', 'Ohne Netz'),
+    code('netz-js', 'javascript', "console.log('fertig')"),
+    preview('netz-p'),
+  ]);
+  const b = await chromium.launch(browserOpts);
+  const c = await b.newContext();
+  const p = await c.newPage();
+  // as in a browser that lost the connection before it ever loaded the page for runs
+  await c.route('**/sandbox.html*', (r) => r.abort('internetdisconnected'));
+  await p.goto(BASE);
+  await p.getByLabel('Passwort').fill(TEST_PASSWORD);
+  await p.getByRole('button', { name: 'Anmelden' }).click();
+  await p.goto(BASE + '/#/tag/' + day);
+  await p.locator('.lp-preview').getByRole('button', { name: 'Ausführen' }).click();
+  await p.locator('.lp-frame__hung', { hasText: 'Ohne Verbindung' }).waitFor({ timeout: 8000 });
+  await c.unroute('**/sandbox.html*');
+  await p.locator('.lp-preview').getByRole('button', { name: 'Stopp' }).click();
+  await p.locator('.lp-preview').getByRole('button', { name: 'Ausführen' }).click();
+  await p.locator('.lp-preview__log li', { hasText: 'fertig' }).waitFor({ timeout: 8000 });
+  await b.close();
+});
+
+await step(
+  'Hängendes Skript wird wirklich beendet: mehrere Runden, Vorschauen kommen wieder, zweiter Tab läuft',
+  async () => {
+    const day = '2026-10-05';
+    const other = '2026-10-06';
+    const html = (id, text) => code(id, 'html', `<p>${text}</p>`);
+    const ok = "document.body.append('läuft');\nconsole.log('läuft ' + Math.round(performance.timeOrigin));";
+    await putDay(day, [
+      heading('end-h1', 'Hänger'),
+      code('end-js1', 'javascript', "/(a+)+$/.test('a'.repeat(40) + '!');"),
+      preview('end-p1'),
+      heading('end-h2', 'Ordentlich'),
+      code('end-js2', 'javascript', ok),
+      preview('end-p2'),
+      heading('end-h3', 'Nur HTML'),
+      html('end-html', 'bleibt sichtbar'),
+      preview('end-p3'),
+    ]);
+    await putDay(other, [heading('tab-h', 'Ordentlich'), code('tab-js', 'javascript', ok), preview('tab-p')]);
+    // A browser of its own, its tabs driven over the DevTools protocol without Playwright: that calls a page crashed, or
+    // ends with an error of its own, when the process of a frame ends.
+    const DEBUG = `http://127.0.0.1:${PORT + 1}`;
+    const args = [`--remote-debugging-port=${PORT + 1}`, '--window-size=1300,900'];
+    const b = await chromium.launch({ ...browserOpts, args });
+    try {
+      const root = await b.newBrowserCDPSession();
+      const connect = async (url) => {
+        const ws = new WebSocket(url);
+        const waiting = new Map();
+        ws.onmessage = (e) => {
+          const { id, result, error } = JSON.parse(e.data);
+          waiting.get(id)?.(error ? { failed: error.message } : result);
+          waiting.delete(id);
+        };
+        await new Promise((resolve, reject) => Object.assign(ws, { onopen: resolve, onerror: reject }));
+        let n = 0;
+        return (method, params = {}) =>
+          new Promise((resolve) => {
+            waiting.set(++n, resolve);
+            ws.send(JSON.stringify({ id: n, method, params }));
+          });
+      };
+      const cpu = async () =>
+        new Map(
+          (await root.send('SystemInfo.getProcessInfo')).processInfo
+            .filter((p) => p.type === 'renderer')
+            .map((p) => [p.id, p.cpuTime]),
+        );
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const busy = async () => {
+        const a = await cpu();
+        await sleep(500);
+        const now = await cpu();
+        return [...now.keys()].filter((id) => now.get(id) - (a.get(id) ?? 0) > 0.3);
+      };
+      const until = async (what, ms, test) => {
+        const t = Date.now();
+        while (Date.now() - t < ms) {
+          if (await test()) return Date.now() - t;
+          await sleep(100);
+        }
+        throw new Error(`${what}: nicht nach ${ms / 1000} s`);
+      };
+      const open = async (day, previews) => {
+        const target = await (await fetch(`${DEBUG}/json/new?${BASE}/lizenz.txt`, { method: 'PUT' })).json();
+        const send = await connect(target.webSocketDebuggerUrl);
+        const run = async (fn, ...args) => {
+          const r = await send('Runtime.evaluate', {
+            expression: `(${fn})(...${JSON.stringify(args)})`,
+            returnByValue: true,
+            awaitPromise: true,
+          });
+          if (r.failed || r.exceptionDetails) throw new Error(r.failed ?? r.exceptionDetails.exception?.description);
+          return r.result.value;
+        };
+        await until('Server erreicht', 8000, () => run((base) => location.href.startsWith(base), BASE));
+        const signedIn = await run(
+          async (password) =>
+            (
+              await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password }),
+              })
+            ).status,
+          TEST_PASSWORD,
+        );
+        assert(signedIn === 200, `Anmeldung: ${signedIn}`);
+        await run((url) => location.assign(url), `${BASE}/#/tag/${day}`);
+        const tab = {
+          text: (i) => run((i) => document.querySelectorAll('.lp-preview')[i]?.textContent ?? '', i),
+          press: (i, label) =>
+            run(
+              (i, label) =>
+                [...document.querySelectorAll('.lp-preview')[i].querySelectorAll('button')]
+                  .find((el) => el.textContent.includes(label))
+                  .click(),
+              i,
+              label,
+            ),
+          // what the browser really painted in a frame without scripts: nothing in the app can ask that frame
+          frameShown: async (i) => {
+            const clip = await run((i) => {
+              const f = document.querySelectorAll('.lp-preview')[i]?.querySelector('iframe');
+              f?.scrollIntoView({ block: 'center' });
+              const r = f?.getBoundingClientRect();
+              return r ? { x: r.x + 2, y: r.y + scrollY + 2, width: 200, height: 50, scale: 1 } : null;
+            }, i);
+            if (!clip) return false;
+            const { data } = await send('Page.captureScreenshot', { format: 'png', clip });
+            return Buffer.from(data, 'base64').length > 600;
+          },
+        };
+        await until('Tag offen', 8000, async () =>
+          (await tab.text(previews - 1).catch(() => '')).includes('Live-Vorschau'),
+        );
+        return tab;
+      };
+      const a = await open(day, 3);
+      await until('HTML-Vorschau vor dem Hänger', 5000, () => a.frameShown(2));
+      const times = [];
+      let last = '';
+      for (let i = 0; i < Number(process.env.E2E_HANGS ?? 4); i++) {
+        await a.press(0, 'Ausführen');
+        await until(
+          'Hänger läuft an',
+          15000,
+          async () => !(await a.text(0)).includes('Angehalten') && (await busy()).length,
+        );
+        const hung = await busy();
+        await until('angehalten', 15000, async () => (await a.text(0)).includes('Angehalten'));
+        await a.press(1, 'Ausführen');
+        const started = await until(`Runde ${i + 1}, anderes Skript läuft`, 20000, async () => {
+          const m = /läuft \d+/.exec(await a.text(1))?.[0];
+          if (!m || m === last) return false;
+          last = m;
+          return true;
+        });
+        const ended = await until(`Runde ${i + 1}, Prozess beendet`, 15000, async () => {
+          const now = await cpu();
+          return hung.every((id) => !now.has(id));
+        });
+        await until(`Runde ${i + 1}, HTML-Vorschau wieder da`, 15000, () => a.frameShown(2));
+        times.push(started + ended);
+        await a.press(1, 'Stopp');
+      }
+      // "Stopp" while it hangs, before the app notices
+      await a.press(0, 'Ausführen');
+      await until('Hänger läuft an', 15000, async () => (await busy()).length);
+      const hung = await busy();
+      await a.press(0, 'Stopp');
+      const stopped = await until('nach Stopp beendet', 15000, async () => {
+        const now = await cpu();
+        return hung.every((id) => !now.has(id));
+      });
+      // a second tab opened while the first one hangs
+      await a.press(0, 'Ausführen');
+      await until('Hänger läuft an', 15000, async () => (await busy()).length);
+      const second = await open(other, 1);
+      await second.press(0, 'Ausführen');
+      let wrong = '';
+      const inTab = await until('zweiter Tab läuft', 25000, async () => {
+        const text = await second.text(0);
+        if (/Ohne Verbindung|startet nicht/.test(text)) wrong = text;
+        return /läuft \d+/.test(text);
+      });
+      assert(!wrong, 'zweiter Tab, falsche Meldung: ' + wrong.replace(/\n+/g, ' | '));
+      return `Runden ${times.map((t) => (t / 1000).toFixed(1)).join(', ')} s, Stopp ${(stopped / 1000).toFixed(1)} s, zweiter Tab ${(inTab / 1000).toFixed(1)} s`;
+    } finally {
+      await b.close();
+    }
+  },
+);
 
 await step(
   'Sicherungsdatei herunterladen, im Dialog wiederherstellen, aus den Einstellungen rückgängig machen',
@@ -2823,6 +3123,446 @@ await step('Übersicht, Themen, Einstellungen öffnen ohne Fehler', async () => 
   }
 });
 
+await step(
+  'Über Tagstep: Sprung aus der Liste, Links, Lizenztexte erreichbar; die Arbeitsfläche ohne Marke',
+  async () => {
+    await page.goto(BASE + '/#/einstellungen');
+    await page.getByRole('button', { name: 'Über Tagstep' }).click();
+    const section = page.getByRole('region', { name: 'Über Tagstep' });
+    await section.getByText(/^Version \d\S+ · AGPL-3\.0$/).waitFor();
+    const heading = await page.evaluate(() => document.activeElement?.textContent);
+    assert(heading === 'Über Tagstep', 'Fokus nach dem Sprung: ' + heading);
+    const names = await section.getByRole('link').evaluateAll((all) => all.map((a) => a.textContent.trim()));
+    assert(names.includes('Quellcode') && names.includes('Kontakt'), 'Links: ' + names.join(', '));
+    for (const file of ['/lizenz.txt', '/lizenzen.txt'])
+      assert((await fetch(BASE + file)).status === 200, file + ' fehlt');
+    await shot('21-ueber');
+    await page.goto(BASE + '/#/tag/2026-12-14');
+    await editor().waitFor();
+    assert((await page.locator('.lp-byorri').count()) === 0, 'Entwicklermarke auf der Tagesseite');
+  },
+);
+
+// what a translation extension does to a page: it wraps an element React drew, and removing that element then throws
+const breakPage = async () => {
+  await page.evaluate(() => {
+    const banner = document.querySelector('.lp-day .lp-banner:has([aria-label="Hinweis schließen"])');
+    const font = document.createElement('font');
+    banner.replaceWith(font);
+    font.append(banner);
+  });
+  await page.getByRole('button', { name: 'Hinweis schließen' }).click();
+  await page.getByRole('heading', { name: 'Dieser Tag lässt sich gerade nicht anzeigen' }).waitFor();
+};
+const whereIs = (where) => page.locator(`.lp-fail__where[data-where="${where}"]`).waitFor({ timeout: 15000 });
+
+// the server's own note about its backups, changed as if two days had passed
+const ageBackups = (change) => {
+  const db = new DatabaseSync(join(HOME, 'lernpilot.db'));
+  const read = (key) => JSON.parse(db.prepare('SELECT value FROM settings WHERE key = ?').get(key).value);
+  const status = read('backup_status');
+  const lastOk = read('backup_last_ok');
+  change(status, lastOk, new Date(Date.now() - 50 * 3_600_000).toISOString());
+  const write = db.prepare('UPDATE settings SET value = ? WHERE key = ?');
+  write.run(JSON.stringify(status), 'backup_status');
+  write.run(JSON.stringify(lastOk), 'backup_last_ok');
+  db.close();
+};
+
+await step(
+  'Sicherungshinweis: neben „Gespeichert“, erst nach 24 Stunden, ausblendbar, verschwindet danach',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lernpilot-e2e-usb-'));
+    tempDirs.push(dir);
+    const target = join(dir, 'Tagstep-Sicherung');
+    mkdirSync(target);
+    const post = (path, body) =>
+      page.evaluate(
+        async ([p, b]) =>
+          (
+            await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+          ).json(),
+        [path, body],
+      );
+    const D = '2026-12-04';
+    const pill = page.locator('.lp-backuphint__btn');
+    const openDay = async () => {
+      await page.goto('about:blank');
+      await page.goto(`${BASE}/#/tag/${D}`);
+      await editor().waitFor();
+      await waitSaved();
+      await page.waitForTimeout(500);
+    };
+    await openDay();
+    await post('/api/backups/targets', { path: target });
+    // the drive is pulled out
+    rmSync(target, { recursive: true });
+    writeFileSync(target, 'kein Ordner');
+    await post('/api/backups/run', {});
+    await openDay();
+    assert((await pill.count()) === 0, 'Hinweis schon vor Ablauf von 24 Stunden');
+
+    ageBackups((status, lastOk, old) => {
+      status[1].lastOk = old;
+      lastOk[target] = old;
+    });
+    await openDay();
+    await pill.waitFor();
+    assert((await pill.innerText()).trim() === 'Sicherung prüfen', 'Aufschrift: ' + (await pill.innerText()));
+    assert((await pill.locator('svg').count()) === 1, 'Hinweis ohne Symbol');
+    assert(
+      /Gespeichert/.test(await page.locator('.lp-status').innerText()),
+      'Speicherstand der Mitschrift fehlt daneben',
+    );
+    await pill.click();
+    const panel = page.getByRole('dialog', { name: 'Sicherung' });
+    await panel.getByText('Die zweite Sicherung fehlt seit 2 Tagen').waitFor();
+    await panel.getByText(/Auf diesem Server läuft die Sicherung weiter/).waitFor();
+    await shot('27-sicherungshinweis');
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert(await pill.evaluate((b) => b === document.activeElement), 'Fokus nach Esc nicht am Hinweis');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pill.click();
+    await shot('28-sicherungshinweis-handy');
+    const size = await pill.boundingBox();
+    assert(size.height >= 48 && size.width > 300, `Hinweis am Handy ${size.width} × ${size.height}`);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'waagerechtes Scrollen');
+    await panel.getByRole('button', { name: 'Bis morgen ausblenden' }).click();
+    await pill.waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDay();
+    assert((await pill.count()) === 0, 'ausgeblendet und doch da');
+
+    // something worse is shown all the same
+    ageBackups((status) => {
+      Object.assign(status[0], { ok: false, error: 'ENOSPC: no space left on device, write' });
+    });
+    await openDay();
+    await pill.click();
+    assert((await pill.innerText()).trim() === 'Keine neue Sicherung', 'Aufschrift: ' + (await pill.innerText()));
+    await panel.getByText('kein Platz mehr').waitFor();
+    await shot('29-sicherungshinweis-server');
+    rmSync(target);
+    await panel.getByRole('button', { name: 'Jetzt sichern' }).click();
+    await panel.getByText('Alle Sicherungen sind aktuell').waitFor({ timeout: 30000 });
+    await panel.getByRole('button', { name: 'Schließen' }).click();
+    await panel.waitFor({ state: 'detached' });
+    assert((await pill.count()) === 0, 'Hinweis nach gelungener Sicherung noch da');
+    await post('/api/backups/targets/remove', { path: target });
+  },
+);
+
+await step('Fehlerseite: ungesendeter Text bleibt, nennt Server und Gerät getrennt, wird nachgereicht', async () => {
+  const D = '2026-11-17';
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().click();
+  await page.keyboard.type('Schon auf dem Server.', { delay: 5 });
+  await waitSaved();
+  await page.goto(`${BASE}/#/tag/2026-12-01`);
+  await editor().waitFor();
+  await ctx.setOffline(true);
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().getByText('Schon auf dem Server.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Nur hier MARKE-FEHLERSEITE.', { delay: 5 });
+  await breakPage();
+  await whereIs('device');
+  const main = page.locator('main');
+  assert(/Nur auf diesem Gerät/.test(await main.innerText()), 'Hinweis auf das Gerät fehlt');
+  const unsent = await main.locator('textarea').inputValue();
+  assert(unsent === 'Nur hier MARKE-FEHLERSEITE.', 'Als ungesendet gezeigt: ' + unsent);
+  const focus = await page.evaluate(() => document.activeElement?.tagName);
+  assert(focus === 'H1', 'Fokus nach dem Fehler: ' + focus);
+  await shot('22-fehlerseite-geraet');
+  // the rest of the app goes on
+  assert(await page.locator('.lp-side').isVisible(), 'Seitenleiste weg');
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Text herunterladen' }).click(),
+  ]);
+  assert(file.suggestedFilename() === `tagstep-${D}.md`, 'Dateiname: ' + file.suggestedFilename());
+  const saved = readFileSync(await file.path(), 'utf8');
+  assert(/Schon auf dem Server\.[\s\S]*MARKE-FEHLERSEITE/.test(saved), 'Datei unvollständig: ' + saved);
+
+  await ctx.setOffline(false);
+  await whereIs('server');
+  assert(docText((await serverDay(D)).doc).includes('MARKE-FEHLERSEITE'), 'Text nicht beim Server');
+  assert(!(await main.locator('textarea').count()), 'Text gilt noch als ungesendet');
+  assert(/zuletzt gespeichert heute, \d\d:\d\d/.test(await main.innerText()), 'Zeitpunkt fehlt');
+  await shot('23-fehlerseite-server');
+  await page.getByRole('button', { name: 'Tag neu öffnen' }).click();
+  await editor().getByText('MARKE-FEHLERSEITE').waitFor();
+  const { conflicts } = await page.evaluate(
+    async (d) => ({
+      conflicts: (await (await fetch(`/api/days/${d}/versions`)).text()).match(/konflikt/gi)?.length ?? 0,
+    }),
+    D,
+  );
+  assert(conflicts === 0, `${conflicts} überflüssige Konfliktkopien`);
+  const noted = await page.evaluate(() => localStorage.getItem('lp-anzeigefehler'));
+  assert(/"kind":"\w+Error"/.test(noted) || /"kind":"Error"/.test(noted), 'Fehler nicht vermerkt: ' + noted);
+  assert(/assets\/|"place":"[\w.-]+\.js:\d+:\d+"/.test(noted), 'Stelle fehlt: ' + noted);
+  assert(!/MARKE|removeChild|localhost/.test(noted), 'Inhalt oder Meldung vermerkt: ' + noted);
+  return noted;
+});
+
+await step('Fehlerseite: Browser-Speicher voll und kein Server, der Text überlebt auch den Tageswechsel', async () => {
+  const D = '2026-11-18';
+  await page.goto(`${BASE}/#/tag/2026-12-01`);
+  await editor().waitFor();
+  await ctx.setOffline(true);
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().click();
+  await page.evaluate(() => {
+    window.__put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('voll', 'QuotaExceededError');
+    };
+  });
+  await page.keyboard.type('Nur im Fenster MARKE-FENSTER.', { delay: 5 });
+  await page.getByText('Nicht auf diesem Gerät gespeichert').waitFor();
+  await breakPage();
+  await whereIs('window');
+  assert((await page.locator('main textarea').inputValue()) === 'Nur im Fenster MARKE-FENSTER.', 'Text fehlt');
+  // refused by the browser: saying "copied" here would cost the text
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('abgelehnt'));
+    document.execCommand = () => false;
+  });
+  await page.getByRole('button', { name: 'Text kopieren' }).click();
+  await page.getByText('Kopieren hat nicht geklappt').waitFor({ timeout: 5000 });
+  await page.evaluate(() => {
+    delete navigator.clipboard.writeText;
+    delete document.execCommand;
+  });
+  await page.getByRole('button', { name: 'Text kopieren' }).click();
+  await page.getByText('Kopiert.').waitFor();
+  assert((await page.evaluate(() => navigator.clipboard.readText())).includes('MARKE-FENSTER'), 'nicht kopiert');
+  await shot('24-fehlerseite-fenster');
+  // another day and back: the page is new, the text still there
+  await page.goto(`${BASE}/#/tag/2026-12-01`);
+  await editor().waitFor();
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().getByText('MARKE-FENSTER').waitFor();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = window.__put;
+  });
+  await ctx.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await waitSaved(page, 20000);
+  assert(docText((await serverDay(D)).doc).includes('MARKE-FENSTER'), 'Text nicht beim Server');
+});
+
+await step(
+  'Speicherstand: „lokal gespeichert“ nur, wenn es stimmt, „Offline“ nur ohne den eigenen Server',
+  async () => {
+    const D = '2026-11-12';
+    const p = await ctx.newPage();
+    await p.addInitScript(() => {
+      // a PC without network that runs the server itself; the store can be full or blocked altogether
+      Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false });
+      window.__store = 'ok';
+      const { put } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.put = function (...a) {
+        if (window.__store !== 'ok') throw new DOMException('voll', 'QuotaExceededError');
+        return put.apply(this, a);
+      };
+      const { transaction } = IDBDatabase.prototype;
+      IDBDatabase.prototype.transaction = function (...a) {
+        if (window.__store === 'gesperrt') throw new DOMException('gesperrt', 'InvalidStateError');
+        return transaction.apply(this, a);
+      };
+    });
+    const label = () => p.locator('.lp-status .lp-stable > :last-child').textContent();
+    const until = (text) =>
+      p
+        .waitForFunction(
+          (t) => document.querySelector('.lp-status .lp-stable > :last-child')?.textContent.startsWith(t),
+          text,
+          { timeout: 15000 },
+        )
+        .catch(async () => {
+          throw new Error(`„${text}“ kam nicht. Zuletzt „${await label()}“, vorher: ${await said()}`);
+        });
+    const type = async (text) => {
+      await p.locator('.lp-editor .bn-editor').click({ position: { x: 5, y: 5 } });
+      await p.keyboard.press('Control+End');
+      await p.keyboard.type(text);
+    };
+    // asks the server: "Speichert …" can be gone within a frame
+    const arrives = (text) =>
+      p.waitForFunction(async ([d, t]) => (await (await fetch(`/api/days/${d}`)).text()).includes(t), [D, text]);
+    // every wording on the way counts, not only the last one
+    const watch = () =>
+      p.evaluate(() => {
+        window.__said = [];
+        new MutationObserver(() => {
+          const status = document.querySelector('.lp-status');
+          const banners = [...document.querySelectorAll('.lp-banner')].map((b) => b.textContent);
+          window.__said.push(status.querySelector('.lp-stable > :last-child').textContent, status.title, ...banners);
+        }).observe(document.querySelector('main'), {
+          subtree: true,
+          childList: true,
+          characterData: true,
+          attributes: true,
+        });
+      });
+    const said = () => p.evaluate(() => [...new Set(window.__said)].join(' | '));
+    const promise = /lokal gespeichert|ist auf diesem Gerät gespeichert/;
+
+    await p.goto(`${BASE}/#/tag/${D}`);
+    await p.locator('.lp-editor .bn-editor').waitFor();
+    await watch();
+    await type('EINS ');
+    await arrives('EINS');
+    await until('Gespeichert');
+
+    // the store takes nothing at all, the server is there: the text must arrive
+    await p.evaluate(() => {
+      window.__store = 'gesperrt';
+    });
+    await type('ZWEI ');
+    await arrives('ZWEI');
+    await until('Gespeichert');
+    assert(!(await said()).includes('Offline'), 'Offline, obwohl der Server da ist: ' + (await said()));
+    assert(!promise.test(await said()), 'Falsche Bestätigung: ' + (await said()));
+
+    // the server refuses, the store is full
+    await p.evaluate(() => {
+      window.__store = 'voll';
+    });
+    await p.route(`**/api/days/${D}`, (r) =>
+      r.request().method() === 'PUT'
+        ? r.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"Abgelehnt"}' })
+        : r.fallback(),
+    );
+    await type('DREI ');
+    await until('Speichern fehlgeschlagen');
+    await p.getByText('Abgelehnt. Es wird erneut versucht.').waitFor();
+    // no server, the store is full
+    await p.route('**/api/**', (r) => r.abort());
+    await p.unroute(`**/api/days/${D}`);
+    await until('Offline, nicht gespeichert');
+    await p.getByText('Nicht auf diesem Gerät gespeichert').waitFor();
+    assert(!promise.test(await said()), 'Falsche Bestätigung: ' + (await said()));
+    await p.screenshot({ path: join(OUT, '31-speicherstand-nur-im-tab.png') });
+    // the store works again: now, and only now, it says so
+    await p.evaluate(() => {
+      window.__store = 'ok';
+    });
+    await type('VIER ');
+    await until('Offline, lokal gespeichert');
+    await p.unroute('**/api/**');
+    await until('Gespeichert');
+    assert(/EINS.*ZWEI.*DREI.*VIER/.test(docText((await serverDay(D)).doc)), 'Text fehlt beim Server');
+    assert((await label()).startsWith('Gespeichert'), await label());
+    await p.close();
+  },
+);
+
+await step('Fehlerseite für die ganze App: neu laden bringt sie zurück', async () => {
+  const D = '2026-11-19';
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().click();
+  await page.keyboard.type('Vor dem Ausfall MARKE-GANZ.', { delay: 5 });
+  // the sidebar lies outside of the page area: an error there stops the whole app
+  await page.evaluate(() => {
+    const side = document.querySelector('.lp-side');
+    const font = document.createElement('font');
+    side.replaceWith(font);
+    font.append(side);
+  });
+  await page.keyboard.press('Control+\\');
+  await page.getByRole('heading', { name: 'Tagstep lässt sich gerade nicht anzeigen' }).waitFor();
+  await whereIs('server');
+  await shot('25-fehlerseite-ganz');
+  await page.getByRole('button', { name: 'Neu laden' }).click();
+  await editor().getByText('MARKE-GANZ').waitFor();
+});
+
+await step(
+  'Fehlerbericht: vollständige Vorschau, genau dieser Text wird kopiert und gespeichert, nichts Privates',
+  async () => {
+    const D = '2026-11-20';
+    const dialog = page.getByRole('dialog', { name: 'Fehlerbericht' });
+    const shown = async () => {
+      await dialog.locator('section[aria-busy="false"]').waitFor();
+      return dialog.locator('pre').innerText();
+    };
+    const isClean = (text) => {
+      const secrets = ['MARKE', 'Schon auf dem Server', TEST_PASSWORD, HOME, tmpdir(), hostname(), userInfo().username];
+      for (const s of secrets) assert(!text.toLowerCase().includes(s.toLowerCase()), `Im Bericht steht „${s}“`);
+      assert(
+        !/[A-Z]:\\|\d+\.\d+\.\d+\.\d+|#\/tag|2026-11-20|20\.11\.2026/.test(text),
+        'Pfad, Adresse oder Tag: ' + text,
+      );
+    };
+    await page.goto(BASE + '/#/einstellungen');
+    await page.getByRole('region', { name: 'Über Tagstep' }).getByRole('button', { name: 'Fehlerbericht' }).click();
+    const full = await shown();
+    isClean(full);
+    for (const part of [
+      'PROGRAMM\nTagstep ',
+      'BROWSER\n',
+      'UMFANG\n',
+      'SICHERUNG\nAuf diesem Server: ',
+      'TECHNISCHE FEHLER (',
+    ])
+      assert(full.includes(part), `Es fehlt: ${part}\n${full}`);
+    await page.evaluate(AXE);
+    const axe = await page.evaluate(async () =>
+      (await window.axe.run('dialog[open]', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(
+        (v) => `${v.id} ${v.nodes[0]?.target}`,
+      ),
+    );
+    assert(axe.length === 0, 'axe: ' + axe.join('; '));
+    await dialog.getByLabel('Was ist passiert?').fill('Beim Einfügen einer Tabelle.');
+    await dialog.getByLabel(/^Umfang/).uncheck();
+    const chosen = await shown();
+    assert(chosen.includes('WAS PASSIERT IST\nBeim Einfügen einer Tabelle.\n') && !chosen.includes('UMFANG'), chosen);
+    await shot('30-fehlerbericht');
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Als Textdatei speichern' }).click(),
+    ]);
+    assert(/^tagstep-fehlerbericht-\d{4}-\d\d-\d\d\.txt$/.test(file.suggestedFilename()), file.suggestedFilename());
+    assert(readFileSync(await file.path(), 'utf8') === chosen, 'Datei ist nicht der gezeigte Text');
+    // without HTTPS there is no clipboard function: the old way must work inside the open dialog
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('kein HTTPS'));
+    });
+    await dialog.getByRole('button', { name: 'Text kopieren' }).click();
+    await dialog.getByText('Kopiert.').waitFor();
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+    assert(copied === chosen, 'Kopiert wurde nicht der gezeigte Text: ' + copied.slice(0, 200));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+
+    // from the error page, without a server and with text only this device has
+    await page.goto(BASE + '/#/tag/2026-12-01');
+    await editor().waitFor();
+    await ctx.setOffline(true);
+    await page.goto(`${BASE}/#/tag/${D}`);
+    await editor().click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' Ungesendet MARKE-BERICHT.', { delay: 5 });
+    await breakPage();
+    await whereIs('device');
+    await page.getByRole('button', { name: 'Fehlerbericht ansehen' }).click();
+    const offline = await shown();
+    isClean(offline);
+    assert(offline.includes('Der Server war nicht erreichbar'), offline);
+    assert(/Ungesendete Änderungen: 1/.test(offline), offline);
+    assert(/Anzeige\s+NotFoundError\s+[\w.-]+\.js:\d+:\d+/.test(offline), 'Fehler der Anzeige fehlt: ' + offline);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    await ctx.setOffline(false);
+    await whereIs('server');
+  },
+);
+
 await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service Worker)', async () => {
   // a failed request is expected only where a step cuts the connection, provokes a conflict or a missing folder,
   // plays an older app or types a wrong password
@@ -2831,6 +3571,8 @@ await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service
       /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei)/.test(
         e.step,
       )) ||
+    // broken on purpose; React repeats what stopped the page
+    /^Fehler(seite|bericht)/.test(e.step) ||
     // the learner's own errors in the preview and playground: shown there, and in DevTools as in any page
     (/^(JavaScript in der Vorschau|Spielwiese)/.test(e.step) && /nichtDa|Endlosschleife|Abgebrochen/.test(e.text));
   const relevant = consoleErrors.filter((e) => !expected(e));

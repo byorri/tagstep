@@ -342,7 +342,7 @@
   color: var(--color-text-muted);
 }
 
-/* ---------- settings: one page, five sections, a jump list (variant A, 0.7.0-beta.2) ---------- */
+/* ---------- settings: one page, six sections, a jump list (variant A, 0.7.0-beta.2) ---------- */
 .lp-settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -573,14 +573,89 @@
   max-width: 26rem;
 }
 
+/* ---------- the developer's mark: smaller and quieter than the app's own name ---------- */
+.lp-byorri {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+}
+.lp-byorri svg {
+  display: block;
+  width: auto;
+  height: 1.125rem;
+  fill: var(--byorri-by);
+}
+.lp-byorri path + path {
+  fill: var(--byorri-orri);
+}
+/* high contrast in Windows replaces the background, not the colours of a drawing */
+@media (forced-colors: active) {
+  .lp-byorri :is(svg, path) {
+    fill: LinkText;
+  }
+}
+
+/* ---------- about: version, developer, ways out of the app ---------- */
+.lp-about > p {
+  margin: 0;
+}
+.lp-about__by {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+.lp-about__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) 0;
+  border-block: 1px solid var(--color-border);
+  list-style: none;
+}
+.lp-about__links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  text-decoration: none;
+  cursor: pointer;
+}
+.lp-about__links svg {
+  color: var(--color-text-muted);
+}
+.lp-about__links :is(a, button):hover {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+.lp-about__links :is(a, button):hover svg {
+  color: inherit;
+}
+
 /* ---------- login ---------- */
+/* three rows: the card stays in the middle of the window, the mark sits at its foot and moves below a long card */
 .lp-login {
   min-height: 100dvh;
   display: grid;
-  place-items: center;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
   padding: var(--space-5);
 }
+.lp-login > .lp-byorri {
+  grid-row: 3;
+  align-self: end;
+  margin-top: var(--space-4);
+}
+.lp-login > .lp-byorri svg {
+  height: 1rem;
+}
 .lp-login__card {
+  grid-row: 2;
   width: min(26rem, 100%);
   display: grid;
   gap: var(--space-3);
@@ -767,4 +842,81 @@
 .lp-dot--update {
   margin: 0 0 0 auto;
   background: var(--color-accent);
+}
+
+/* ---------- a page that cannot be drawn (ErrorView) ---------- */
+.lp-fail {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(var(--space-5), 8vh, 4rem) var(--space-5);
+}
+.lp-fail--whole {
+  width: min(30rem, 100%);
+  margin: 0;
+  padding: var(--space-6);
+}
+.lp-fail :is(h1, p) {
+  margin: 0;
+}
+.lp-fail h1 {
+  font-size: var(--text-xl);
+  outline: none;
+}
+/* nothing copied or saved yet: the line is there for screen readers, but takes no space */
+.lp-fail [role="status"]:empty {
+  margin-top: calc(-1 * var(--space-4));
+}
+.lp-fail__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.lp-fail__where {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.lp-fail__where svg {
+  flex: none;
+}
+.lp-fail__where b {
+  font-size: var(--text-base);
+}
+.lp-fail__text {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.lp-fail__text textarea {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lp-fail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+@media (width < 40rem) {
+  .lp-fail__actions {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .lp-fail__actions .lp-btn {
+    justify-content: center;
+  }
 }

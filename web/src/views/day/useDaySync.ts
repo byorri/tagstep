@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { Block } from '../../../../shared/document.ts';
 import { documentOf, type LpEditor } from '../../editor/schema.tsx';
 import { notifySaved } from '../../lib/events.ts';
-import { DaySync, type SyncState } from '../../sync.ts';
+import { DaySync, LOADING, type SyncState } from '../../sync.ts';
 
 export type DayMeta = { modul?: string } & Record<string, unknown>;
 
@@ -14,7 +14,7 @@ const POLL_MS = 20_000;
  * from other devices to the editor, and sends what is pending when the tab is hidden or closed.
  */
 export function useDaySync(date: string, editorRef: RefObject<LpEditor | null>) {
-  const [state, setState] = useState<SyncState>({ status: 'laden', savedAt: null, notice: null });
+  const [state, setState] = useState<SyncState>(LOADING);
   const [initialDoc, setInitialDoc] = useState<unknown[] | null>(null);
   const [doc, setDoc] = useState<Block[]>([]);
   const [meta, setMeta] = useState<DayMeta>({});
@@ -60,22 +60,22 @@ export function useDaySync(date: string, editorRef: RefObject<LpEditor | null>) 
     const poll = window.setInterval(() => document.visibilityState === 'visible' && void sync.poll(), POLL_MS);
     const onVisibility = () => (document.visibilityState === 'hidden' ? void sync.flush() : void sync.poll());
     const onPageHide = () => void sync.flush();
-    const onOnline = () => sync.retryNow();
-    // the browser shows its own "leave page?" prompt only when text would really be lost
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (sync.atRisk) e.preventDefault();
+    const onOnline = () => {
+      sync.retryNow();
+      void sync.poll();
     };
-    window.addEventListener('beforeunload', onBeforeUnload);
+    const onOffline = () => void sync.poll();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     return () => {
       alive = false;
       window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('online', onOnline);
-      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('offline', onOffline);
       sync.dispose();
     };
   }, [date, editorRef, showMeta]);

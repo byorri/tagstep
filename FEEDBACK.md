@@ -25,18 +25,21 @@ Issues sieht jeder, der dieses Repository lesen kann. Deshalb bitte **nie**:
 - Namen oder Daten anderer Personen.
 
 Ein Screenshot hilft oft. Nimm dafür einen Tag mit Beispieltext („Test 123“) oder schwärze private Stellen.
-Das Protokoll `logs\server.log` darfst du anhängen. Es enthält nur technische Meldungen, keine Einträge.
+
+**Statt eines Protokolls den Fehlerbericht:** *Einstellungen → Über Tagstep → Fehlerbericht*. Du siehst vorher den ganzen
+Text und kopierst oder speicherst ihn selbst. Mitschriften, Ordnerpfade und Namen stehen nicht darin, außer du schreibst
+sie in „Was ist passiert?“. Das Protokoll `logs\server.log` bitte nicht anhängen, darin können Ordnerpfade und Rechnernamen stehen.
 
 Tagstep selbst schickt mir nichts: keine Nutzungsdaten, keine Absturzberichte, keine Mitschriften. Was ich erfahre,
 erfahre ich nur von dir.
 
 ## Was in eine gute Fehlermeldung gehört
 
-1. Version (*Einstellungen*, ganz unten) und Variante: Windows-App, Docker (Intel/AMD oder ARM) oder aus dem Quellcode
+1. Version und Variante: Windows-App, Docker (Intel/AMD oder ARM) oder aus dem Quellcode (steht im Fehlerbericht)
 2. Was du getan hast, Schritt für Schritt
 3. Was passiert ist, und was du erwartet hättest
 4. Passiert es jedes Mal?
-5. Fehlermeldung im Wortlaut, falls eine kam
+5. Den Fehlerbericht (siehe oben) oder die Fehlermeldung im Wortlaut, falls eine kam
 
 ## Was in einen guten Wunsch gehört
 

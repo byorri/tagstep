@@ -36,7 +36,8 @@ function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore)
   return open().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(store, mode);
+        // strict: complete only once it is on the disk, not just handed to the system; "saved on this device" is a promise
+        const tx = db.transaction(store, mode, mode === 'readwrite' ? { durability: 'strict' } : undefined);
         const r = fn(tx.objectStore(store));
         tx.oncomplete = () => resolve(r.result);
         tx.onerror = () => reject(tx.error);

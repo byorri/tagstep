@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { APP_NAME } from '../../../shared/product.ts';
 import { api } from '../api.ts';
+import { ByorriLink } from '../components/ByorriLink.tsx';
 
 type Session = { setupNeeded: boolean; setupAllowed: boolean; setupWithCode?: boolean };
 
@@ -102,6 +103,7 @@ export function LoginView({ session, onDone }: { session: Session; onDone: () =>
           </>
         )}
       </form>
+      <ByorriLink />
     </main>
   );
 }

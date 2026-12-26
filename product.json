@@ -3,6 +3,8 @@
   "shortName": "Tagstep",
   "description": "Digitales Lerntagebuch für Umschulung und Ausbildung",
   "publisher": "byorri.",
+  "website": "https://byorri.dev/",
+  "contact": "hi@byorri.dev",
   "copyright": "© 2026 Orhan Eren",
   "license": "AGPL-3.0-only",
   "appId": "8221321B-4196-49A9-95B6-C7CF1777452E",

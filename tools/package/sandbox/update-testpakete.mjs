@@ -1,9 +1,10 @@
 // Builds the isolated packages for the in-app update test in Windows Sandbox (test-update.ps1):
-// 0.7.0-beta.4 from its tag, -beta.5 and -beta.6 from HEAD. All of them trust only a
+// 0.7.0-beta.5 from its tag, -beta.6 and -beta.7 from HEAD. All of them trust only a
 // throwaway key made here (it lives in memory only),
 // their signed update information, and broken or manipulated variants. Nothing of it is ever uploaded; a regular
 // build trusts only the keys in product.json and rejects every file made here.
 //   node tools/package/sandbox/update-testpakete.mjs [--ziel <Ordner>]   (default release/update-test)
+// NODE_OLD=<node.exe>: the runtime beta.5 shipped with (24.22.3); the later versions get the one running this script.
 // Then: LERNPILOT_RELEASE=<Ordner>/pkg node tools/package/sandbox/run.mjs --update
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -24,7 +25,8 @@ const inRelease = (dir) => {
 if (!inRelease(T)) throw new Error(`--ziel muss ein Ordner in ${join(ROOT, 'release')} sein: ${T}`);
 const PKG = join(T, 'pkg');
 const SRC = join(T, 'src');
-const VERSIONS = { '0.7.0-beta.4': 'v0.7.0-beta.4', '0.7.0-beta.5': 'stand', '0.7.0-beta.6': 'stand' };
+const VERSIONS = { '0.7.0-beta.5': 'v0.7.0-beta.5', '0.7.0-beta.6': 'stand', '0.7.0-beta.7': 'stand' };
+const NODE_OLD = process.env.NODE_OLD ?? process.execPath;
 const OLD = join(ROOT, 'release', 'b4', 'LernPilot-Setup-0.7.0-beta.3.exe'); // the published one (SHA256SUMS of v0.7.0-beta.3)
 
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'], shell: cmd === 'npm' });
@@ -49,12 +51,12 @@ symlinkSync(join(ROOT, 'node_modules'), join(SRC, 'node_modules'), 'junction');
 const cache = join(T, 'quellen-cache');
 if (!existsSync(cache)) symlinkSync(join(ROOT, 'release', 'quellen-cache'), cache, 'junction');
 const product = JSON.parse(readFileSync(join(SRC, 'product.json'), 'utf8'));
-const notes = changelogSection(readFileSync(join(SRC, 'CHANGELOG.md'), 'utf8'), '0.7.0-beta.5');
+const notes = changelogSection(readFileSync(join(SRC, 'CHANGELOG.md'), 'utf8'), '0.7.0-beta.6');
 
 const builds = {};
 for (const [version, stand] of Object.entries(VERSIONS)) {
   run('git', ['checkout', '--quiet', stand], SRC);
-  // the privacy check of today also for the older version: the one of beta.4 takes the publisher's name for private
+  // the privacy check of today also for the older version
   run('git', ['checkout', '--quiet', 'stand', '--', 'tools/package/privacy.mjs'], SRC);
   const own = JSON.parse(readFileSync(join(SRC, 'product.json'), 'utf8'));
   own.release.keys = [KEY.key];
@@ -64,7 +66,7 @@ for (const [version, stand] of Object.entries(VERSIONS)) {
   run('git', [...author, 'commit', '--quiet', '-am', `test: ${version} with a throwaway key (never published)`], SRC);
   const out = join(T, `build-${version}`);
   rmSync(out, { recursive: true, force: true });
-  run(process.execPath, [join(SRC, 'tools', 'package', 'build.mjs'), '--out', out], SRC);
+  run(stand === 'stand' ? process.execPath : NODE_OLD, [join(SRC, 'tools', 'package', 'build.mjs'), '--out', out], SRC);
   const info = JSON.parse(readFileSync(join(out, 'release-info.json'), 'utf8'));
   copyFileSync(join(out, info.setup), join(PKG, info.setup));
   builds[version] = info;
@@ -72,7 +74,7 @@ for (const [version, stand] of Object.entries(VERSIONS)) {
 
 const now = new Date();
 function manifest(version, sequence, setupFile, fields = {}) {
-  const info = builds[version] ?? builds['0.7.0-beta.4'];
+  const info = builds[version] ?? builds['0.7.0-beta.5'];
   return {
     format: 1,
     appId: product.appId,
@@ -102,23 +104,23 @@ const setupOf = (v) => ({ name: builds[v].setup, path: join(PKG, builds[v].setup
 
 // a "setup" Windows will not start (no program): stands in for one that Smart App Control blocks
 mkdirSync(join(PKG, 'kaputt'), { recursive: true });
-const broken = { name: builds['0.7.0-beta.5'].setup, path: join(PKG, 'kaputt', builds['0.7.0-beta.5'].setup) };
+const broken = { name: builds['0.7.0-beta.6'].setup, path: join(PKG, 'kaputt', builds['0.7.0-beta.6'].setup) };
 writeFileSync(broken.path, Buffer.alloc(64 * 1024, 0x2a));
-write('kaputt', manifest('0.7.0-beta.5', 1, broken));
-write('beta4', manifest('0.7.0-beta.4', 1, setupOf('0.7.0-beta.4')));
-write('beta5', manifest('0.7.0-beta.5', 2, setupOf('0.7.0-beta.5')));
-write('beta6', manifest('0.7.0-beta.6', 3, setupOf('0.7.0-beta.6')));
+write('kaputt', manifest('0.7.0-beta.6', 1, broken));
+write('beta5', manifest('0.7.0-beta.5', 1, setupOf('0.7.0-beta.5')));
+write('beta6', manifest('0.7.0-beta.6', 2, setupOf('0.7.0-beta.6')));
+write('beta7', manifest('0.7.0-beta.7', 3, setupOf('0.7.0-beta.7')));
 
 // manipulated: changed text under a valid signature, a changed setup, an older version, a foreign key
 mkdirSync(join(PKG, 'manipuliert'), { recursive: true });
-const good = readFileSync(join(PKG, 'beta5', 'manifest-beta.json'), 'utf8');
+const good = readFileSync(join(PKG, 'beta6', 'manifest-beta.json'), 'utf8');
 writeFileSync(join(PKG, 'manipuliert', 'manifest-beta.json'), good.replace('Testversion', 'Testversiom'));
-copyFileSync(join(PKG, 'beta5', 'manifest-beta.json.sig'), join(PKG, 'manipuliert', 'manifest-beta.json.sig'));
-const changed = readFileSync(setupOf('0.7.0-beta.5').path);
+copyFileSync(join(PKG, 'beta6', 'manifest-beta.json.sig'), join(PKG, 'manipuliert', 'manifest-beta.json.sig'));
+const changed = readFileSync(setupOf('0.7.0-beta.6').path);
 changed[changed.length - 1] ^= 1;
-writeFileSync(join(PKG, 'manipuliert', builds['0.7.0-beta.5'].setup), changed);
-write('alt', manifest('0.7.0-beta.3', 2, setupOf('0.7.0-beta.4')));
-write('fremd', manifest('0.7.0-beta.5', 2, setupOf('0.7.0-beta.5')), OTHER);
+writeFileSync(join(PKG, 'manipuliert', builds['0.7.0-beta.6'].setup), changed);
+write('alt', manifest('0.7.0-beta.3', 2, setupOf('0.7.0-beta.5')));
+write('fremd', manifest('0.7.0-beta.6', 2, setupOf('0.7.0-beta.6')), OTHER);
 
 writeFileSync(
   join(PKG, 'LIESMICH.txt'),

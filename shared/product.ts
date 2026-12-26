@@ -4,6 +4,8 @@ import product from '../product.json' with { type: 'json' };
 
 export const PRODUCT = product;
 export const APP_NAME = product.name;
+/** Taken from the copyright notice: the only place the privacy check of the packages lets the name stand. */
+export const DEVELOPER = product.copyright.replace(/^© \d+ /, '');
 const page = (repository: string) => (repository === 'OFFEN' ? '' : `https://github.com/${repository}`);
 /** Page of the release repository; empty while product.json names none ('OFFEN'), then the app shows no link to it. */
 export const RELEASES_URL = page(product.release.releaseRepository);

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: steht unter Einstellungen → Version und Updates
-      placeholder: "0.7.0-beta.5"
+      placeholder: "0.7.0-beta.6"
     validations:
       required: true
   - type: dropdown
@@ -62,8 +62,8 @@ body:
   - type: textarea
     id: meldung
     attributes:
-      label: Fehlermeldung oder Auszug aus logs/server.log
-      description: Das Protokoll enthält nur technische Meldungen, keine Einträge.
+      label: Fehlerbericht oder Fehlermeldung
+      description: "In Tagstep unter Einstellungen → Über Tagstep → Fehlerbericht. Du siehst vorher alles, was darin steht. Bitte nicht logs/server.log anhängen, darin können Ordnerpfade und Rechnernamen stehen."
       render: text
   - type: checkboxes
     id: datenschutz

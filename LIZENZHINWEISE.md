@@ -7,7 +7,7 @@ Copyright © 2026 Orhan Eren
 Tagstep ist freie Software: Du darfst sie unter den Bedingungen der GNU Affero General Public License, **ausschließlich
 Version 3** (`AGPL-3.0-only`), nutzen, ändern und weitergeben. Sie wird ohne jede Gewährleistung bereitgestellt, auch ohne
 die stillschweigende Gewährleistung der Marktgängigkeit oder der Eignung für einen bestimmten Zweck. Den vollständigen Text
-enthält [LICENSE](LICENSE), im Programm steht er unter *Einstellungen → Version und Updates*.
+enthält [LICENSE](LICENSE), im Programm steht er unter *Einstellungen → Über Tagstep*.
 
 Kurz gesagt, ohne den Lizenztext zu ersetzen: Wer Tagstep weitergibt oder eine geänderte Fassung anderen über ein Netzwerk
 zur Verfügung stellt, muss ihnen auch den Quellcode dieser Fassung unter derselben Lizenz anbieten. Wer Tagstep nur für sich
@@ -36,12 +36,12 @@ Tagstep baut auf freien Paketen auf. Sie liegen nicht in diesem Repository: `npm
 der Verträglichkeit folgt den Lizenztexten und den Angaben der Herausgeber. Sie ist keine Rechtsberatung.
 
 **Vollständige Texte:** `npm run build` schreibt Namen, Versionen und Lizenztexte aller Pakete, die Tagstep weitergibt,
-nach `dist/lizenzen.txt`. Im Programm steht die Datei unter *Einstellungen → Version und Updates*.
+nach `dist/lizenzen.txt`. Im Programm steht die Datei unter *Einstellungen → Über Tagstep*.
 
 **BlockNote (MPL-2.0)** wird unverändert verwendet und bleibt unter der MPL. Zu jeder Veröffentlichung gehört ein Archiv mit
 dem Quellcode genau dieser Version, zusätzlich nennt `dist/lizenzen.txt` die Adressen.
 
-**Fertige Pakete** enthalten außerdem Node.js ([Lizenztext](tools/package/node-v24.22.3-LICENSE.txt)). Das Windows-Setup ist mit
+**Fertige Pakete** enthalten außerdem Node.js ([Lizenztext](tools/package/node-v24.24.0-LICENSE.txt)). Das Windows-Setup ist mit
 Inno Setup erstellt, dessen Lizenz beiliegt. Die Docker-Images bauen auf Alpine Linux auf, dessen Teile unter eigenen
 Lizenzen stehen, unter anderem GPL-2.0 und LGPL-2.1. Das sind eigenständige Programme neben Tagstep; ihre Lizenztexte und
 Quellen liegen jeder Veröffentlichung bei.
@@ -49,4 +49,8 @@ Quellen liegen jeder Veröffentlichung bei.
 ## Bildmarke und Bilder
 
 Die Bildmarke und die Grafiken im Kopf der README gehören zu Tagstep. Der Schriftzug ist aus Atkinson Hyperlegible Next
-gesetzt (OFL-1.1). Die Bilder unter `docs/bilder/` zeigen Tagstep mit ausgedachten Beispieldaten (`e2e/bilder.mjs`).
+gesetzt (OFL-1.1). Die Wortmarke „byorri.“ steht für den Entwickler. Die Bilder unter `docs/bilder/` zeigen Tagstep mit
+ausgedachten Beispieldaten (`e2e/bilder.mjs`).
+
+Das GitHub-Zeichen am Link „Quellcode“ ist eine Marke der GitHub, Inc. Es steht dort unverändert und nur als Verweis auf das
+Repository.

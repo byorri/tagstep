@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DOC_FORMAT } from '../shared/document.ts';
+import type { SyncState } from '../web/src/sync.ts';
+import { saveLabel } from '../web/src/views/day/SaveStatus.tsx';
 import { makeApp, para } from './helpers.ts';
 
 // The browser's side of saving (web/src/sync.ts) against the real server: when may a conflict copy appear, and is the
 // newest text in the day? IndexedDB is a map that all windows of the browser share, as in the browser.
 type Draft = { date: string; doc: unknown[]; dirty: boolean };
 const store = vi.hoisted(() => new Map<string, unknown>());
+/** the browser's storage takes nothing (full or blocked) */
+const full = vi.hoisted(() => ({ now: false, blocked: false }));
 vi.mock('../web/src/local.ts', () => {
   const tick = () => new Promise((r) => setTimeout(r, 1));
   const later =
@@ -16,11 +20,21 @@ vi.mock('../web/src/local.ts', () => {
   return {
     drafts: {
       get: later((date: string) => structuredClone(store.get(date))),
-      put: later((d: { date: string }) => void store.set(d.date, structuredClone(d))),
+      put: later((d: { date: string }) => {
+        if (full.now) throw new Error('QuotaExceededError');
+        store.set(d.date, structuredClone(d));
+      }),
       remove: later((date: string) => void store.delete(date)),
       all: later(() => [...store.values()].map((d) => structuredClone(d))),
     },
-    uploads: { all: async () => [], put: async () => {}, remove: async () => {} },
+    uploads: {
+      all: async () => {
+        if (full.blocked) throw new Error('InvalidStateError');
+        return [];
+      },
+      put: async () => {},
+      remove: async () => {},
+    },
   };
 });
 
@@ -36,7 +50,7 @@ let pages: { dispose(): void }[] = [];
 /** Another window of the same browser: its own code, the same drafts and the same locks. */
 async function openWindow() {
   vi.resetModules();
-  const { DaySync, syncOtherDrafts } = await import('../web/src/sync.ts');
+  const { DaySync, openDays, syncOtherDrafts } = await import('../web/src/sync.ts');
   const open = async (date: string) => {
     const shown: string[] = [];
     const day = new DaySync(
@@ -48,7 +62,7 @@ async function openWindow() {
     const loaded = await day.load();
     return { day, shown, loaded: textOf(loaded.doc), type: (text: string) => day.change([para('p', text)], {}) };
   };
-  return { open, syncOtherDrafts, DaySync };
+  return { open, syncOtherDrafts, DaySync, openDays };
 }
 
 let server: Awaited<ReturnType<typeof makeApp>>;
@@ -57,6 +71,8 @@ let before: (method: string, path: string) => unknown;
 
 beforeEach(async () => {
   store.clear();
+  full.now = false;
+  full.blocked = false;
   before = () => {};
   server = await makeApp();
   vi.stubGlobal('window', globalThis);
@@ -281,5 +297,145 @@ describe('der Schutz bleibt: ein echter Konflikt wird immer als Kopie aufbewahrt
     expect(a.loaded).toBe('dort');
     expect(a.day.state.notice?.kind).toBe('konflikt');
     expect(await copies(A)).toEqual(['hier']);
+  });
+});
+
+describe('Was der Server hat und was nur dieses Gerät', () => {
+  const noServer = () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it('weiß nach jedem Speichern und nach einem Ausfall, welcher Stand auf dem Server liegt', async () => {
+    const w = await openWindow();
+    const { day, type } = await w.open(A);
+    expect(day.savedDoc).toEqual([]);
+    type('eins');
+    await day.flush();
+    expect(textOf(day.savedDoc)).toBe('eins');
+    before = noServer;
+    type('zwei');
+    await day.flush();
+    expect([textOf(day.savedDoc), textOf(day.doc), day.dirty, day.atRisk]).toEqual(['eins', 'zwei', true, false]);
+    day.dispose();
+    await wait(50);
+    // opened again without a connection: a waiting change hides what the server last had
+    expect((await w.open(A)).day.savedDoc).toBeNull();
+  });
+
+  it('Browser-Speicher voll und kein Server: der Text überlebt das Verlassen des Tages', async () => {
+    const w = await openWindow();
+    const first = await w.open(A);
+    full.now = true;
+    before = noServer;
+    first.type('nur im Fenster');
+    await first.day.flush();
+    expect(first.day.atRisk).toBe(true);
+    first.day.dispose();
+    await wait(50);
+    expect([...w.openDays].map((d) => textOf(d.doc))).toEqual(['nur im Fenster']);
+
+    const again = await w.open(A);
+    expect(again.loaded).toBe('nur im Fenster');
+    expect(saveLabel(again.day.state)).toBe('Offline, nicht gespeichert');
+    expect(again.day.state.notice?.text).toBe(
+      'Keine Verbindung: du siehst deinen Text aus diesem Fenster. Änderungen werden nachgereicht.',
+    );
+    expect(again.day.dirty).toBe(true);
+    before = () => {};
+    await again.day.flush();
+    expect(textOf((await server.app.inject({ url: `/api/days/${A}`, headers: server.h })).json().doc)).toBe(
+      'nur im Fenster',
+    );
+    again.day.dispose();
+    await wait(50);
+    expect(w.openDays.size).toBe(0);
+  });
+
+  it('„lokal gespeichert“ steht nur da, wenn der Text wirklich auf dem Gerät ist', async () => {
+    const w = await openWindow();
+    const { day, type } = await w.open(A);
+    const seen: string[] = [];
+    // every state the page is told about, with what the browser really holds at that moment
+    (day as unknown as { onState(s: SyncState): void }).onState = (s) => {
+      const label = saveLabel(s);
+      seen.push(label);
+      if (/lokal gespeichert/.test(label)) expect(textOf(draftOf(A)?.doc)).toBe(textOf(day.doc));
+    };
+    before = noServer;
+    type('eins');
+    await day.flush();
+    expect(saveLabel(day.state)).toBe('Offline, lokal gespeichert');
+    type('zwei');
+    expect(saveLabel(day.state)).toBe('Offline, speichert …');
+    await day.flush();
+    expect(saveLabel(day.state)).toBe('Offline, lokal gespeichert');
+
+    full.now = true;
+    type('drei');
+    await day.flush();
+    expect(saveLabel(day.state)).toBe('Offline, nicht gespeichert');
+    type('vier');
+    expect(saveLabel(day.state)).toBe('Offline, nicht gespeichert');
+    expect(day.atRisk).toBe(true);
+
+    full.now = false;
+    type('fünf');
+    await day.flush();
+    expect(saveLabel(day.state)).toBe('Offline, lokal gespeichert');
+    expect(day.atRisk).toBe(false);
+    before = () => {};
+    await day.flush();
+    expect(saveLabel(day.state)).toMatch(/^Gespeichert \d\d:\d\d$/);
+    expect(seen).toContain('Offline, nicht gespeichert');
+  });
+
+  it('Abgemeldet und Fehler: nur „ja“ verspricht etwas', () => {
+    const label = (onDevice: SyncState['onDevice'], unsent = true) =>
+      saveLabel({ status: 'abgemeldet', savedAt: null, notice: null, onDevice, unsent });
+    expect((['ja', 'folgt', 'abgelehnt', 'leer'] as const).map((d) => label(d))).toEqual([
+      'Abgemeldet, lokal gespeichert',
+      'Abgemeldet, speichert …',
+      'Abgemeldet, nicht gespeichert',
+      'Abgemeldet',
+    ]);
+    expect(label('ja', false)).toBe('Abgemeldet, alles gespeichert');
+  });
+
+  it('Browser-Speicher gesperrt, Server da: der Text kommt trotzdem auf den Server', async () => {
+    const w = await openWindow();
+    const { day, type } = await w.open(A);
+    full.now = true;
+    full.blocked = true;
+    type('trotzdem');
+    await day.flush();
+    expect(textOf((await server.app.inject({ url: `/api/days/${A}`, headers: server.h })).json().doc)).toBe('trotzdem');
+    expect([day.dirty, day.atRisk]).toEqual([false, false]);
+    expect(saveLabel(day.state)).toMatch(/^Gespeichert/);
+  });
+
+  it('„Offline“ richtet sich nach dem eigenen Server, nicht nach dem Browser', async () => {
+    vi.stubGlobal('navigator', { ...navigator, onLine: false });
+    const w = await openWindow();
+    const { day, type } = await w.open(A);
+    type('eins');
+    await day.flush();
+    expect(saveLabel(day.state)).toMatch(/^Gespeichert/);
+    before = noServer;
+    await day.poll();
+    expect(saveLabel(day.state)).toBe('Offline, alles gespeichert');
+    before = () => {};
+    await day.poll();
+    expect(saveLabel(day.state)).toMatch(/^Gespeichert/);
+  });
+
+  it('Ohne Server geöffnet: was nicht auf dem Gerät liegt, gilt nicht als gespeichert', async () => {
+    const w = await openWindow();
+    before = noServer;
+    const { day, type } = await w.open(B);
+    expect(saveLabel(day.state)).toBe('Offline');
+    type('neu');
+    await day.flush();
+    expect(saveLabel(day.state)).toBe('Offline, lokal gespeichert');
+    before = () => {};
   });
 });

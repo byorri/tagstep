@@ -44,7 +44,7 @@ COPY scripts/restore.ts scripts/healthcheck.mjs scripts/
 COPY --from=build /src/dist dist
 COPY LICENSE LIZENZEN/Tagstep.txt
 # the node image carries no licence text of Node.js itself; the one of the Windows package (same major version)
-COPY tools/package/node-v24.22.3-LICENSE.txt LIZENZEN/Node.js.txt
+COPY tools/package/node-v24.24.0-LICENSE.txt LIZENZEN/Node.js.txt
 # packages of the Alpine base (GPL-2.0, LGPL-2.1 and others): list and licence texts, filled by tools/package/docker.mjs
 COPY tools/package/docker-basis/ LIZENZEN/Basis-Abbild/
 # the data folder belongs to the unprivileged user "node" (uid 1000) of the base image

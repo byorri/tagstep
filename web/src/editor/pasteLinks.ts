@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { newId } from './columns.ts';
 import { blocksWithin, type Entry, renamedIds, sliceBlocks, withCopiedIds } from './pasteMatch.ts';
 
 // A question from "Frage dazu" names its block by id (prop `about`). BlockNote gives every pasted block a new id
@@ -28,7 +29,7 @@ export const pasteLinks = Extension.create({
     };
     const remember = (view: EditorView) => {
       copied = sliceBlocks(view.state.selection.content().content);
-      mark = crypto.randomUUID();
+      mark = newId();
       return false; // copying itself is left to BlockNote
     };
     // BlockNote clears the clipboard and fills it in its own handler; this listener runs after it
