@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
 import { expect, it } from 'vitest';
-import { noticesText } from '../tools/licenses.ts';
+import { noticesText, packageOf, runtimePackages } from '../tools/licenses.ts';
 import { shikiNotices } from '../tools/shiki-notices.ts';
 import glsl from '../web/src/editor/glsl.ts';
 
@@ -16,6 +16,22 @@ it('names the licence of every package in LIZENZHINWEISE.md, so a new one gets l
   const table = readFileSync('LIZENZHINWEISE.md', 'utf8').matchAll(/^\| (.+?) \|/gm);
   const named = new Set([...table].flatMap(([, cell = '']) => cell.split(', ')));
   expect([...licences].filter((l) => !named.has(l))).toEqual([]);
+});
+
+it('names every version of a runtime package, also where one lies inside another', () => {
+  const folders = runtimePackages('.');
+  const text = noticesText('.', folders, 'Tagstep', '1.0.0');
+  const versions = folders.map((f) => {
+    const meta = JSON.parse(readFileSync(`node_modules/${f}/package.json`, 'utf8')) as {
+      name: string;
+      version: string;
+    };
+    return `${meta.name} ${meta.version}`;
+  });
+  expect(versions.filter((v) => !text.includes(`\n${v}\nLizenz: `))).toEqual([]);
+  expect(packageOf('C:\\x\\node_modules\\a\\node_modules\\@b\\c\\d.js')).toBe('a/node_modules/@b/c');
+  expect(packageOf('/x/node_modules/a/d.js')).toBe('a');
+  expect(packageOf('/x/web/src/main.tsx')).toBeNull();
 });
 
 const grammar = (name: string) => `C:\\x\\node_modules\\@shikijs\\langs-precompiled\\dist\\${name}.mjs`;

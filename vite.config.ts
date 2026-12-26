@@ -59,19 +59,19 @@ const notices: Plugin = {
   name: 'lp-notices',
   apply: 'build',
   generateBundle(_options, bundle) {
-    const names = new Set(runtimePackages('.'));
+    const folders = new Set(runtimePackages('.'));
     const ids = Object.values(bundle).flatMap((out) =>
       out.type === 'chunk' ? (out.moduleIds ?? Object.keys(out.modules)) : [],
     );
     for (const id of ids) {
-      const name = packageOf(id);
-      if (name) names.add(name);
+      const folder = packageOf(id);
+      if (folder) folders.add(folder);
     }
     this.emitFile({ type: 'asset', fileName: 'lizenz.txt', source: readFileSync('LICENSE', 'utf8') });
     this.emitFile({
       type: 'asset',
       fileName: 'lizenzen.txt',
-      source: noticesText('.', names, PRODUCT.name, VERSION, ids),
+      source: noticesText('.', folders, PRODUCT.name, VERSION, ids),
     });
   },
 };
