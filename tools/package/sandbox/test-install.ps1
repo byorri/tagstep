@@ -85,24 +85,18 @@ $h = Wait-Health
 Login
 Test-Step "Danach: $($h.version), Eintrag da" { $h.version -eq $newVersion -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 
-# 4b the GitHub access under Windows data protection (DPAPI): stored by the installed app's code, used by the running
-# server. Without network a readable access ends in "offline", an unreadable one in "zugang". C:\pkg\fremd.txt: a blob
-# protected on another PC, if the caller put one there.
-if ($newVersion -ne '0.7.0-beta.2') {
-  $login = "$data\updates\github-anmeldung.json"
-  & "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data
-  Test-Step 'GitHub-Zugang: in der Datei nur geschützt, mit demselben Konto wieder lesbar' { $LASTEXITCODE -eq 0 }
-  $u = Invoke-Api POST '/api/updates/check' $null
-  Test-Step "GitHub-Zugang: der laufende Server kann ihn lesen (Suche: $($u.error.kind))" { $u.login.connected.login -eq 'sandbox' -and $u.error.kind -eq 'offline' }
-  if (Test-Path C:\pkg\fremd.txt) {
-    & "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data (Get-Content C:\pkg\fremd.txt -Raw).Trim()
-    Test-Step 'GitHub-Zugang von einem anderen PC: nicht lesbar' { $LASTEXITCODE -eq 0 }
-    $u = Invoke-Api POST '/api/updates/check' $null
-    Test-Step "GitHub-Zugang von einem anderen PC: App verlangt neue Verbindung ($($u.error.kind))" { $u.error.kind -eq 'zugang' }
-  }
-  Invoke-Api POST '/api/updates/disconnect' $null | Out-Null
-  Test-Step 'GitHub-Zugang: nach dem Trennen ist die Datei weg' { -not (Test-Path $login) }
-}
+# 4b no GitHub sign-in: an access an older version left behind goes at the next start, and the search asks GitHub without
+# one. Without network it ends in "offline"; "zugang" would mean that the app still wants a sign-in.
+& "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data
+$stored = $LASTEXITCODE -eq 0
+Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
+Wait-Gone node | Out-Null
+Start-Process -FilePath $exe -ArgumentList '--hintergrund'
+Wait-Health | Out-Null
+Login
+Test-Step 'Alter GitHub-Zugang: beim nächsten Start gelöscht' { $stored -and -not (Test-Path "$data\updates\github-anmeldung.json*") }
+$u = Invoke-Api POST '/api/updates/check' $null
+Test-Step "Suche ohne Anmeldung, ohne Netz ($($u.error.kind))" { -not $u.login.offered -and $u.error.kind -eq 'offline' }
 
 # 5 restore (the same command the tray menu runs)
 Save-Day 'Versehentlich überschrieben'

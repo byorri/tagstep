@@ -1,5 +1,6 @@
 // Server for the update check in a real browser (e2e/updates.mjs): installed 0.7.0-beta.2, a simulated GitHub with
-// 0.7.0-beta.3 signed by a throwaway key, a simulated device sign-in, throwaway data. Never talks to GitHub.
+// 0.7.0-beta.3 signed by a throwaway key, throwaway data. Never talks to GitHub. Windows asks without a sign-in, as
+// shipped; Docker plays a build for a private repository with the simulated device sign-in.
 //   node e2e/update-server.ts <port> <windows|docker> [data folder] [installed version]
 // A second start on the same data folder with another version plays the restart after an update.
 import { mkdtempSync } from 'node:fs';
@@ -58,11 +59,8 @@ const fetchImpl: Fetch = async (input, init) => {
 };
 
 const home = process.argv[4] || mkdtempSync(join(tmpdir(), 'lp-update-e2e-'));
-const cfg = {
-  ...loadConfig(home, { backupTargets: [], port }),
-  port,
-  deployment: (process.argv[3] === 'docker' ? 'docker' : 'windows') as Deployment,
-};
+const deployment: Deployment = process.argv[3] === 'docker' ? 'docker' : 'windows';
+const cfg = { ...loadConfig(home, { backupTargets: [], port }), port, deployment };
 const db = openDb(join(home, 'lernpilot.db'));
 const app = await buildApp(db, cfg, {
   webRoot: join(repo, 'dist'),
@@ -70,7 +68,11 @@ const app = await buildApp(db, cfg, {
     installed: process.argv[5] || '0.7.0-beta.2',
     product: {
       appId: 'APP',
-      release: { releaseRepository: fg.REPO, keys: [fg.KEY.key], githubAppClientId: 'Iv-test' },
+      release: {
+        releaseRepository: fg.REPO,
+        keys: [fg.KEY.key],
+        githubAppClientId: deployment === 'docker' ? 'Iv-test' : undefined,
+      },
     },
     fetch: fetchImpl,
     signalStarter: (l) => console.log('STARTER:', l),

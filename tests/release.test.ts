@@ -198,13 +198,15 @@ describe('sums, contents, changelog', () => {
 // ---- approval and check of a whole release folder (tools/release/freigeben.mjs, pruefen.mjs) ----
 import { mkdtempSync, readFileSync as readFile, writeFileSync as write } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 // @ts-expect-error plain JS module of the release tools
 import { prepareRelease } from '../tools/release/freigeben.mjs';
 // @ts-expect-error plain JS module of the release tools
 import { sha256File, sumsFor } from '../tools/release/lib.mjs';
 // @ts-expect-error plain JS module of the release tools
 import { checkRelease } from '../tools/release/pruefen.mjs';
+// @ts-expect-error plain JS module of the release tools
+import { publishDraft, uploadDraft } from '../tools/release/veroeffentlichen.mjs';
 
 describe('release folder', () => {
   const COMMIT = 'c'.repeat(40);
@@ -381,5 +383,169 @@ describe('release folder', () => {
     expect(() =>
       prepareRelease(base(older, { version: '0.7.0-beta.1', previous, changelog: '## [0.7.0-beta.1]\n- a' })),
     ).toThrow(/nicht neuer/);
+  });
+
+  it('is valid for 180 days, and never longer', () => {
+    const days = (over = {}) => {
+      const m = prepareRelease(base(folder(), over)).manifest;
+      return (Date.parse(m.expires) - Date.parse(m.released)) / 86_400_000;
+    };
+    expect([days(), days({ days: 30 })]).toEqual([180, 30]);
+    for (const n of [0, 181, 1.5, Number.NaN]) expect(() => days({ days: n }), String(n)).toThrow(/1 bis 180/);
+  });
+
+  describe('publishing', () => {
+    type Asset = { name: string; size: number; digest: string; state: string };
+    type Release = {
+      id: number;
+      tag_name: string;
+      draft: boolean;
+      prerelease: boolean;
+      html_url: string;
+      assets: Asset[];
+    };
+    const VERSION = '0.7.0-beta.2';
+    const channel = {
+      ...product,
+      name: 'Tagstep',
+      release: { ...product.release, sourceRepository: 'beispiel/quelle', releaseRepository: 'beispiel/quelle' },
+    };
+
+    /** GitHub as `gh` shows it: one repository, its tag and its releases. */
+    class Hub {
+      info = { full_name: 'beispiel/quelle', private: false };
+      immutable = true;
+      tag: string | undefined = COMMIT;
+      releases: Release[] = [];
+      calls: string[] = [];
+      gh = (args: string[]): string => {
+        this.calls.push(args.join(' '));
+        if (args[0] === 'release') return this.create(args);
+        const path = args.find((a) => a.startsWith('repos/')) ?? '';
+        if (args.includes('PATCH')) {
+          const r = this.releases.find((x) => path.endsWith(`/releases/${x.id}`)) as Release;
+          r.draft = false;
+          return JSON.stringify(r);
+        }
+        if (path.endsWith('/immutable-releases')) return this.answer(this.immutable && { enabled: true });
+        if (path.includes('/commits/tags/')) return this.answer(this.tag && { sha: this.tag });
+        if (path.includes('/releases?')) return JSON.stringify(this.releases);
+        return JSON.stringify(this.info);
+      };
+      private answer(value: unknown): string {
+        if (!value) throw new Error('gh: Not Found (HTTP 404)');
+        return JSON.stringify(value);
+      }
+      private create(args: string[]): string {
+        const assets = args
+          .filter((a) => a.startsWith(tmpdir()))
+          .map((file) => ({
+            name: basename(file),
+            size: readFile(file).length,
+            digest: `sha256:${sha256File(file)}`,
+            state: 'uploaded',
+          }));
+        const id = this.releases.length + 1;
+        const prerelease = args.includes('--prerelease');
+        this.releases.push({
+          id,
+          tag_name: args[2],
+          draft: args.includes('--draft'),
+          prerelease,
+          html_url: `u/${id}`,
+          assets,
+        });
+        return '';
+      }
+    }
+    const signedFolder = () => {
+      const dir = folder();
+      prepareRelease(base(dir));
+      return dir;
+    };
+    const order = (hub: Hub, dir: string, over = {}) => ({
+      ...{ version: VERSION, dir, product: channel, repo: 'beispiel/quelle', gh: hub.gh, now: NOW },
+      confirm: async () => true,
+      ...over,
+    });
+
+    it('uploads a draft from the existing tag, then publishes it as a step of its own', async () => {
+      const hub = new Hub();
+      const dir = signedFolder();
+      const { files } = uploadDraft(order(hub, dir, { text: 'Erste Zeile' }));
+      const create = hub.calls.find((c) => c.startsWith('release create')) ?? '';
+      for (const flag of ['--draft', '--verify-tag', '--prerelease', 'Erste Zeile\n\n- Neu'])
+        expect(create).toContain(flag);
+      // the sandbox log in the same folder stays on this PC
+      expect(hub.releases[0]?.assets.map((a) => a.name)).toEqual(files.map((f: Asset) => f.name));
+      expect(files.map((f: Asset) => f.name)).not.toContain('ergebnis.txt');
+      expect(files.map((f: Asset) => f.name)).toEqual(
+        expect.arrayContaining(['manifest-beta.json.sig', 'SHA256SUMS.sig']),
+      );
+      expect(hub.releases[0]?.draft).toBe(true);
+
+      expect(await publishDraft(order(hub, dir, { confirm: async () => false }))).toBeUndefined();
+      expect(hub.releases[0]?.draft).toBe(true);
+      expect(await publishDraft(order(hub, dir))).toBe('u/1');
+      expect(hub.releases[0]?.draft).toBe(false);
+      await expect(publishDraft(order(hub, dir))).rejects.toThrow(/schon veröffentlicht/);
+      expect(() => uploadDraft(order(hub, dir))).toThrow(/schon veröffentlicht/);
+    });
+
+    it('puts the same signed files into a private repository first, which has no source and no tag', () => {
+      const hub = new Hub();
+      hub.info = { full_name: 'beispiel/geschlossen', private: true };
+      hub.tag = undefined;
+      const dir = signedFolder();
+      uploadDraft(order(hub, dir, { repo: 'beispiel/geschlossen' }));
+      expect(hub.calls.join()).not.toContain('--verify-tag');
+      const open = new Hub();
+      uploadDraft(order(open, dir));
+      expect(open.releases[0]?.assets).toEqual(hub.releases[0]?.assets);
+    });
+
+    it('uploads nothing when repository, tag or folder do not fit', () => {
+      const renamed = { full_name: 'fremd/quelle', private: false };
+      const other = { full_name: 'beispiel/anderes', private: false };
+      const cases: [RegExp, Partial<Hub>, object?, string?][] = [
+        [/Tag .* fehlt/, { tag: undefined }],
+        [/zeigt auf dddddddddddd, gebaut wurde cccccccccccc/, { tag: 'd'.repeat(40) }],
+        [/Unveränderliche Releases/, { immutable: false }],
+        [/führt zu fremd\/quelle/, { info: renamed }],
+        [/ist öffentlich, aber nicht der Update-Kanal/, { info: other }, { repo: 'beispiel/anderes' }],
+        [/nicht 0.7.0-beta.3/, {}, { version: '0.7.0-beta.3' }],
+        [/abgelaufen/, {}, { now: new Date('2027-07-01T00:00:00Z') }],
+        [/Prüfsumme falsch/, {}, {}, 'inhalt.json'],
+      ];
+      for (const [why, state, over, changedFile] of cases) {
+        const hub = Object.assign(new Hub(), state);
+        const dir = signedFolder();
+        if (changedFile) write(join(dir, changedFile), 'verändert');
+        expect(() => uploadDraft(order(hub, dir, over)), String(why)).toThrow(why);
+        expect(hub.releases, String(why)).toEqual([]);
+      }
+    });
+
+    it('publishes no draft that differs from the signed folder', async () => {
+      const first = (r: Release, over: Partial<Asset>) => Object.assign(r.assets[0] as Asset, over);
+      const cases: [RegExp, (r: Release) => unknown][] = [
+        [/SHA256SUMS.sig fehlt/, (r) => r.assets.pop()],
+        [/Setup-.* anderen Inhalt/, (r) => first(r, { digest: `sha256:${'0'.repeat(64)}` })],
+        [/nicht vollständig hochgeladen/, (r) => first(r, { state: 'starter' })],
+        [
+          /fremd.exe gehört nicht dazu/,
+          (r) => r.assets.push({ name: 'fremd.exe', size: 1, digest: '', state: 'uploaded' }),
+        ],
+        [/Pre-release/, (r) => Object.assign(r, { prerelease: false })],
+      ];
+      for (const [why, change] of cases) {
+        const hub = new Hub();
+        const dir = signedFolder();
+        uploadDraft(order(hub, dir));
+        change(hub.releases[0] as Release);
+        await expect(publishDraft(order(hub, dir)), String(why)).rejects.toThrow(why);
+        expect(hub.releases[0]?.draft, String(why)).toBe(true);
+      }
+    });
   });
 });

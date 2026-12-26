@@ -1,6 +1,14 @@
 // The update function of the installed app (ADR 0011): check, download, the hand-over to the starter, the result
 // after the restart and the way back; all against a simulated GitHub.
-import { createWriteStream, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,6 +41,8 @@ function setup(
     now?: () => Date;
     vault?: Vault;
     repo?: string;
+    /** the shipped version has none: updates come from a public repository */
+    clientId?: string;
   } = {},
 ) {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'lernpilot-upd-'));
@@ -44,7 +54,11 @@ function setup(
     installed: opts.installed ?? '0.7.0-beta.2',
     product: {
       appId: 'APP',
-      release: { releaseRepository: opts.repo ?? REPO, keys: [KEY.key], githubAppClientId: 'Iv1.test' },
+      release: {
+        releaseRepository: opts.repo ?? REPO,
+        keys: [KEY.key],
+        githubAppClientId: 'clientId' in opts ? opts.clientId : 'Iv1.test',
+      },
     },
     db,
     fetch: opts.fetch ?? github([release('v0.7.0-beta.3', B3), release('v0.7.0-beta.2', B2)]).fetch,
@@ -129,7 +143,7 @@ describe('update function', () => {
     const bad = signedFiles(manifest({ sequence: 4, version: '0.7.0-beta.4' }));
     const tampered = github([
       {
-        tag: 'v4',
+        tag: 'v0.7.0-beta.4',
         files: {
           'manifest-beta.json': Buffer.from(bad.bytes.toString().replace('beta.4', 'beta.5')),
           'manifest-beta.json.sig': bad.sig,
@@ -409,6 +423,66 @@ describe('update function', () => {
     expect(s.offer?.downloaded).toBe(false);
     await expect(u.install()).rejects.toThrow(/nicht \(mehr\) geladen/);
     expect((await u.check()).error).toMatchObject({ kind: 'zugang', message: expect.stringMatching(/Beta-Team/) });
+  });
+
+  it('moves from the private to the public repository: no sign-in any more, the old one deleted, the way back stays', async () => {
+    const B4 = manifest({
+      sequence: 4,
+      version: '0.7.0-beta.4',
+      windows: { ...manifest().windows, file: 'Tagstep-Setup-0.7.0-beta.4.exe' },
+    });
+    const closed = github([release('v0.7.0-beta.3', B3), release('v0.7.0-beta.2', B2)], { token: 'ghu_mitglied' });
+    const before = setup({ fetch: closed.fetch });
+    writeGrant(before.home, { accessToken: 'ghu_mitglied', connectedAt: NOW.toISOString(), login: 'tester' }, VAULT);
+    await before.u.check();
+    await downloaded(before.u);
+    await before.u.install();
+    // the access ran out before the new version started: its message must not stay either
+    const file = join(updatesDir(before.home), 'status.json');
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...stored, error: { kind: 'zugang', message: 'x', at: NOW.toISOString() } }));
+
+    const next = { home: before.home, installed: '0.7.0-beta.3', clientId: undefined };
+    const empty = github([]);
+    const after = setup({ ...next, fetch: empty.fetch }).u;
+    after.start();
+    after.stop();
+    expect(existsSync(loginFile(before.home))).toBe(false);
+    expect(after.status()).toMatchObject({
+      login: { offered: false },
+      result: { ok: true, to: '0.7.0-beta.3' },
+      rollback: { version: '0.7.0-beta.2', possible: true },
+    });
+    expect(after.status().login.connected).toBeUndefined();
+    expect(after.status().error).toBeUndefined();
+    // the public repository holds no release yet: nothing to offer, and no error
+    const s = await after.check();
+    expect(s).toMatchObject({ lastCheck: NOW.toISOString() });
+    expect(s.error ?? s.offer).toBeUndefined();
+
+    const open = github([release('v0.7.0-beta.4', B4), release('v0.7.0-beta.3', B3)]);
+    const { u } = setup({ ...next, fetch: open.fetch });
+    expect((await u.check()).offer?.version).toBe('0.7.0-beta.4');
+    expect((await downloaded(u)).offer).toMatchObject({ downloaded: true, wayBack: true });
+    expect([...empty.seen, ...open.seen].some((r) => r.auth)).toBe(false);
+  });
+
+  it('starts although the old sign-in cannot be deleted', () => {
+    const home = mkdtempSync(join(tmpdir(), 'lernpilot-upd-'));
+    mkdirSync(join(loginFile(home), 'gesperrt'), { recursive: true }); // rmSync refuses a folder, as a held file
+    const { u } = setup({ home, clientId: undefined });
+    expect(() => u.start()).not.toThrow();
+    u.stop();
+  });
+
+  it('drops an offer that has expired, and says so instead of calling it untrustworthy', async () => {
+    const { u, home } = setup();
+    await u.check();
+    const later = setup({ home, now: () => new Date('2027-04-01T00:00:00Z') });
+    const s = await later.u.check();
+    expect(s.error).toMatchObject({ kind: 'abgelaufen', message: expect.stringContaining('Es wurde nichts geladen') });
+    expect(s.offer).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(updatesDir(home), 'status.json'), 'utf8')).offer).toBeUndefined();
   });
 
   it('forgets the GitHub sign-in on "Verbindung trennen"', () => {
