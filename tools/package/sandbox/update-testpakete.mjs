@@ -12,6 +12,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keyId, verifyManifest } from '../../../server/release.ts';
 import { changelogSection, sha256File, signDetached } from '../../release/lib.mjs';
+import { withSpace } from '../platz.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const i = process.argv.indexOf('--ziel');
@@ -37,6 +38,7 @@ const testKey = () => {
 const KEY = testKey();
 const OTHER = testKey(); // signs the "foreign key" case
 if (!existsSync(OLD)) throw new Error(`fehlt: ${OLD}`);
+await withSpace(3);
 
 rmSync(PKG, { recursive: true, force: true });
 rmSync(SRC, { recursive: true, force: true });
