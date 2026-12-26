@@ -2,6 +2,14 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [Unveröffentlicht]
+
+Lizenzen:
+- **Hinweise zu Software anderer** nennen jetzt auch die Urheber der Syntaxhervorhebung, der Farbschemata für Code und der Teile, die
+  der Formatierer Prettier mitbringt.
+- **GLSL-Codeblöcke** haben weniger Farben. Die Vorlage dafür hatte keine Lizenzangabe und ist nicht mehr enthalten. Der Text in den
+  Blöcken bleibt, wie er ist.
+
 ## [0.7.0-beta.6] – 2026-12-26
 
 Neu:

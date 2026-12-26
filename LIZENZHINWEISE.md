@@ -28,7 +28,7 @@ Tagstep baut auf freien Paketen auf. Sie liegen nicht in diesem Repository: `npm
 | ISC, BSD-3-Clause, BlueOak-1.0.0 | kleinere Hilfspakete, zum Teil im Server | freizügig, verlangt nur den Lizenzhinweis |
 | MPL-2.0 | BlockNote (Editor), dazu als Werkzeuge axe-core und Lightning CSS | Abschnitt 3.3 der MPL nennt die AGPL-3.0 als zulässige zweite Lizenz; den Ausschluss nach Exhibit B trägt keines der Pakete |
 | OFL-1.1 | die Schriften Atkinson Hyperlegible Next und Atkinson Hyperlegible Mono | Schriftdateien dürfen mit Software jeder Lizenz ausgeliefert werden und bleiben selbst unter der OFL |
-| Apache-2.0 | nur Werkzeuge: TypeScript, Playwright und zwei Hilfspakete | werden nicht mit ausgeliefert; die Apache-Lizenz 2.0 ist außerdem mit Version 3 verträglich |
+| Apache-2.0 | nur Werkzeuge: TypeScript, Playwright und zwei Hilfspakete, dazu einzelne Teile im Formatierer Prettier | mit Version 3 verträglich; die Werkzeuge werden nicht mit ausgeliefert |
 | MIT OR Apache-2.0 | nur Werkzeug: Biome | wird nicht mit ausgeliefert |
 | 0BSD, (MIT OR CC0-1.0) | je ein kleines Hilfspaket | freizügig, ohne oder nur mit Lizenzhinweis |
 
@@ -37,6 +37,14 @@ der Verträglichkeit folgt den Lizenztexten und den Angaben der Herausgeber. Sie
 
 **Vollständige Texte:** `npm run build` schreibt Namen, Versionen und Lizenztexte aller Pakete, die Tagstep weitergibt,
 nach `dist/lizenzen.txt`. Im Programm steht die Datei unter *Einstellungen → Über Tagstep*.
+
+**Farben im Code:** Die Regeln für die Syntaxhervorhebung und die Farbschemata stammen aus vielen Projekten. Shiki fasst sie
+zusammen, nennt deren Urheber in seinen Paketen aber nicht. `dist/lizenzen.txt` führt sie deshalb einzeln auf, die Texte kommen
+aus `tm-grammars` und `tm-themes`. Der Build bricht ab, wenn eine Regel keine Lizenzangabe hat oder unter einer noch nicht
+geprüften Lizenz steht. Die Regel für GLSL hatte keine, Tagstep verwendet dafür eine eigene auf Grundlage der Regeln für C.
+
+**Prettier** enthält Teile weiterer Projekte unter MIT, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0 und Apache-2.0. Ihre
+Hinweise stehen vollständig in `dist/lizenzen.txt`.
 
 **BlockNote (MPL-2.0)** wird unverändert verwendet und bleibt unter der MPL. Zu jeder Veröffentlichung gehört ein Archiv mit
 dem Quellcode genau dieser Version, zusätzlich nennt `dist/lizenzen.txt` die Adressen.
