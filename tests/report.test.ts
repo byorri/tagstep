@@ -27,6 +27,7 @@ const all = { programm: true, browser: true, umfang: true, sicherung: true, fehl
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function poisoned() {
@@ -106,6 +107,23 @@ describe('Fehlerbericht', () => {
     expect((await app.inject({ url: '/api/report', headers: { host: h.host } })).statusCode).toBe(401);
   });
 
+  it('höchstens 30 Abrufe je Minute und Gerät; Speichern und andere Geräte bleiben unberührt', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { app, h } = await makeApp();
+    const report = async (remoteAddress: string) =>
+      (await app.inject({ url: '/api/report', headers: h, remoteAddress })).statusCode;
+    const flood = await Promise.all(Array.from({ length: 100 }, () => report('192.168.1.20')));
+    expect(flood.filter((s) => s === 200)).toHaveLength(30);
+    expect(flood.filter((s) => s === 429)).toHaveLength(70);
+    expect(await report('127.0.0.1')).toBe(200);
+    const payload = { baseRevision: 0, doc: [para('a', 'Text')], meta: {}, format: DOC_FORMAT };
+    const save = { method: 'PUT', url: '/api/days/2026-12-14', headers: h, remoteAddress: '192.168.1.20' } as const;
+    expect((await app.inject({ ...save, payload })).statusCode).toBe(200);
+    // refused calls do not count, so asking on does not keep the door shut
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await report('192.168.1.20')).toBe(200);
+  });
+
   it('Fehler der Oberfläche: Art und Stelle, nie die Meldung', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', {
@@ -165,7 +183,7 @@ describe('Fehlerbericht', () => {
 
   it('entsteht auch ohne Server', () => {
     const text = reportText({ happened: '', parts: all, server: null, browser, now: NOW });
-    expect(text).toContain('PROGRAMM\nDer Server war nicht erreichbar');
+    expect(text).toContain('PROGRAMM\nDie Angaben des Servers ließen sich nicht abrufen.');
     expect(text).toContain('Ungesendete Änderungen: 1');
     expect(text).toContain('TECHNISCHE FEHLER (0)');
   });

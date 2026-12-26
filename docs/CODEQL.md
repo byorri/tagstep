@@ -85,3 +85,52 @@ verlangsamen, das ist hingenommen.
 | --- | --- | --- |
 | 25 | `tests/codeKeys.test.ts:7` | `replace('\|', '')` soll genau das eine Zeichen entfernen, das im Testtext den Cursor markiert. Es wird nichts bereinigt, und der Test gehört nicht zur App. |
 | 26 | `tests/codeKeys.test.ts:111` | wie 25 |
+
+## 0.7.0-beta.6, 26.12.2026: 5 neue Funde
+
+| Ergebnis | Anzahl | Nummern |
+| --- | --- | --- |
+| Verbessert: Aufrufe begrenzt | 1 | 29 |
+| Test- und Prüfskripte, einzeln geschlossen | 4 | 30–33 |
+
+### Verbessert: `GET /api/report` (29)
+
+`js/missing-rate-limiting`, `server/routes/report.ts`. Die Route liefert die Angaben des Servers für den Fehlerbericht. Sie ist nur mit
+Anmeldung erreichbar (gemessen: sonst 401), liest nur und prüft kein Geheimnis. Das allein sagt nichts darüber, was viele
+gleichzeitige Aufrufe bewirken, denn die Datenbank arbeitet im einzigen Hauptthread des Servers.
+
+**Gemessen** an einer eigenen Testinstanz mit erfundenen Daten: 660 Tage, 5280 Versionen, 52 800 Blöcke, 4040 Bilder, Datenbank 278 MB.
+Während der Last hat jemand ohne Pause gespeichert, Tage geöffnet und gesucht. Mittlere Dauer in Millisekunden:
+
+| Gleichzeitige Verbindungen zu `/api/report` | Speichern vorher | Speichern jetzt | Tag öffnen vorher | Tag öffnen jetzt |
+| --- | --- | --- | --- | --- |
+| keine | 56 | 55 | 2 | 2 |
+| 10 | 61 | 55 | 8 | 3 |
+| 50 | 84 | 61 | 32 | 8 |
+| 200 | 207 | 83 | 147 | 27 |
+
+Kein Speichern wurde abgelehnt, kein Text ging verloren. Spürbar langsamer wurde es trotzdem.
+
+**Korrektur:** höchstens 30 Abrufe je Minute und Gerät, danach 429. Es ist dieselbe Bremse wie bei der Anmeldung (`LoginLimiter`). Der
+Fehlerbericht ruft die Route einmal auf, wenn man ihn öffnet, in der normalen Nutzung fällt die Grenze also nicht auf. Abgelehnte Aufrufe
+zählen nicht mit. Geräte, die über denselben Reverse-Proxy kommen, teilen sich die Grenze. Test: `tests/report.test.ts`, „höchstens 30
+Abrufe je Minute und Gerät“.
+
+**Was bleibt:** Auch eine Ablehnung kostet den Server etwas Zeit, die Werte mit 200 Verbindungen liegen deshalb über denen ohne Last.
+CodeQL erkennt nur bekannte Bibliotheken zur Begrenzung und kann die Stelle weiter melden, wie bei 18 und 28.
+
+### Test- und Prüfskripte (30–33)
+
+Keine der Dateien ist in einem Paket enthalten. Für alle vier geprüft:
+
+- **CI:** Die Arbeitsabläufe haben nur Leserechte auf den Quellcode, es gibt keine Secrets, keine eigenen Runner, und fremde Pull Requests
+  brauchen eine Freigabe. Den Prüfwert liefert nie jemand von außen.
+- **Build:** Der Paketbau nimmt nur festgelegte Ordner aus dem Commit und ruft keine der Dateien auf.
+- **Schlüssel:** Keine der Dateien liest Schlüssel oder Zugangsdaten, das Signieren benutzt sie nicht.
+
+| Nr. | Regel und Stelle | Einschätzung |
+| --- | --- | --- |
+| 30 | `js/incomplete-multi-character-sanitization`, `tests/about.test.ts:19` | Entfernt die Auszeichnung aus selbst erzeugtem HTML, um den sichtbaren Text eines Links zu vergleichen. Das Ergebnis wird nie angezeigt. |
+| 31 | `js/regex-injection`, `e2e/layout.mjs:22` | Das Suchmuster gibt an, wer das Skript auf dem eigenen Rechner startet. Läuft nicht in der CI. |
+| 32 | `js/unvalidated-dynamic-method-call`, `tools/package/sandbox/fenster.mjs:37` | Läuft nur in der Windows-Sandbox ohne Netzwerk, die Paketordner sind dort schreibgeschützt. Die Nummer kommt vom eigenen Testbrowser und wird in einer `Map` nachgeschlagen. Darin stehen nur eigene Funktionen, eine unbekannte Nummer bewirkt nichts. |
+| 33 | `js/unvalidated-dynamic-method-call`, `e2e/run.mjs:2882` | Dieselbe Funktion wie 32, im Browsertest. Läuft in der CI mit dem dort gestarteten Browser. |

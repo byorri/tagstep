@@ -56,7 +56,7 @@ const moment = (at: string | number) => {
 export const reportErrors = (server: ServerFacts | null, browser: BrowserFacts): NotedError[] =>
   [...(server?.errors ?? []), ...browser.errors].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, MAX_ERRORS);
 
-const NO_SERVER = 'Der Server war nicht erreichbar, seine Angaben fehlen.';
+const NO_SERVER = 'Die Angaben des Servers ließen sich nicht abrufen.';
 
 export function reportText(r: {
   happened: string;

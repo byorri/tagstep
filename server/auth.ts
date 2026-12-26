@@ -63,7 +63,7 @@ export function deleteSession(db: DatabaseSync, token: string | undefined): void
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
 
-/** Simple in-memory brake against password guessing. */
+/** Simple in-memory brake: against password guessing, and for the bug report. */
 export class LoginLimiter {
   private fails = new Map<string, number[]>();
   private max: number;

@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import type { ServerFacts } from '../../shared/report.ts';
+import { LoginLimiter } from '../auth.ts';
 import { backupStatus } from '../backup.ts';
 import type { Config } from '../config.ts';
 import { notedErrors } from '../errorLog.ts';
+import { HttpError } from '../errors.ts';
 import { VERSION } from '../version.ts';
 
 /**
@@ -16,8 +18,14 @@ import { VERSION } from '../version.ts';
 export function registerReportRoutes(app: FastifyInstance, db: DatabaseSync, cfg: Config): void {
   const count = (table: 'days' | 'files') =>
     (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+  // The dialog asks once each time it is opened. The database works in the server's only thread, so a script or a tab
+  // that asks without end would slow down saving for everyone. Same brake as at the sign-in; here every answer counts.
+  const limiter = new LoginLimiter(30, 60_000);
 
-  app.get('/api/report', async (): Promise<ServerFacts> => {
+  app.get('/api/report', async (req): Promise<ServerFacts> => {
+    const client = req.socket.remoteAddress ?? '';
+    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Abrufe. Bitte eine Minute warten.');
+    limiter.fail(client);
     // the server's own backup comes first; a target taken out of the list may still have an entry
     const [local, ...others] = backupStatus(db);
     const targets = others.filter((b) => cfg.backupTargets.includes(b.target));
