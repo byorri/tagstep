@@ -67,3 +67,17 @@ Vorhanden und getestet:
 - Die App bekommt einen ausgehenden Netzzugriff, den ersten überhaupt. Er ist auf GitHub-Hosts, Größe und Zeit begrenzt und abschaltbar.
 - Das Release wird aufwendiger. Ein Skript ersetzt dafür das heutige Bauen von Hand.
 - Die Schlüsselverwahrung liegt beim Herausgeber. Ohne Schlüssel gibt es keine Updates mehr. Notfall-Schlüssel und Rotation sind vorgesehen.
+
+## Nachtrag 26.12.2026: Signieren und Veröffentlichen getrennt, 180 Tage
+
+- `tools/release/freigeben.mjs` prüft und signiert nur noch. `tools/release/veroeffentlichen.mjs` legt aus dem signierten Ordner einen
+  Entwurf bei GitHub an und schaltet ihn in einem zweiten Aufruf nach Rückfrage frei. So kann dieselbe Freigabe zuerst in der
+  geschlossenen Beta und danach unverändert öffentlich erscheinen, ohne den Schlüssel ein zweites Mal zu benutzen.
+- Vor dem Hochladen müssen Signatur und Prüfsummen des Ordners stimmen und unveränderliche Releases eingeschaltet sein. Liegt der
+  Quellcode im selben Repository, muss dort das Tag auf den gebauten Commit zeigen. Ohne Tag legte GitHub es sonst selbst auf dem
+  neuesten Stand von `main` an.
+- Vor dem Freischalten vergleicht das Werkzeug Namen, Größe und SHA-256 aller Dateien bei GitHub mit dem Ordner. Ein veröffentlichtes
+  Release lässt sich nicht mehr ändern, nur durch eine höhere Version ersetzen.
+- Eine Freigabe gilt 180 statt 90 Tage, mehr nimmt das Werkzeug nicht an. Das Ablaufdatum begrenzt nur, wie lange jemand den Stand
+  einfrieren und neuere Versionen verschweigen könnte. Alle übrigen Prüfungen hängen nicht davon ab: Signatur, Kanal, Freigabenummer,
+  Schutz vor älteren Versionen, Größe und Prüfsumme.
