@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { SANDBOX_POLICY } from './shared/playground.ts';
@@ -59,19 +60,31 @@ const notices: Plugin = {
   apply: 'build',
   generateBundle(_options, bundle) {
     const names = new Set(runtimePackages('.'));
-    for (const out of Object.values(bundle))
-      if (out.type === 'chunk')
-        for (const id of out.moduleIds ?? Object.keys(out.modules)) {
-          const name = packageOf(id);
-          if (name) names.add(name);
-        }
+    const ids = Object.values(bundle).flatMap((out) =>
+      out.type === 'chunk' ? (out.moduleIds ?? Object.keys(out.modules)) : [],
+    );
+    for (const id of ids) {
+      const name = packageOf(id);
+      if (name) names.add(name);
+    }
     this.emitFile({ type: 'asset', fileName: 'lizenz.txt', source: readFileSync('LICENSE', 'utf8') });
-    this.emitFile({ type: 'asset', fileName: 'lizenzen.txt', source: noticesText('.', names, PRODUCT.name, VERSION) });
+    this.emitFile({
+      type: 'asset',
+      fileName: 'lizenzen.txt',
+      source: noticesText('.', names, PRODUCT.name, VERSION, ids),
+    });
   },
+};
+
+// Shiki's GLSL grammar has no licence, so ours takes its place; shikiNotices stops a build that still contains the original
+const ownGlsl = {
+  find: /^(\.\/glsl\.mjs|@shikijs\/langs-precompiled\/glsl)$/,
+  replacement: resolve('web/src/editor/glsl.ts'),
 };
 
 export default defineConfig({
   root: 'web',
+  resolve: { alias: [ownGlsl] },
   plugins: [react(), sandboxHeaders, productName, notices],
   define: { __SANDBOX_URL__: JSON.stringify(`/sandbox.html?v=${sandboxHash}`) },
   build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 4000 },
