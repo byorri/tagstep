@@ -90,10 +90,10 @@ verlangsamen, das ist hingenommen.
 
 | Ergebnis | Anzahl | Nummern |
 | --- | --- | --- |
-| Verbessert: Aufrufe begrenzt | 1 | 29 |
+| Verbessert: Aufrufe begrenzt | 1 | 29, seit der Korrektur 34 |
 | Test- und Prüfskripte, einzeln geschlossen | 4 | 30–33 |
 
-### Verbessert: `GET /api/report` (29)
+### Verbessert: `GET /api/report` (29, seit der Korrektur 34)
 
 `js/missing-rate-limiting`, `server/routes/report.ts`. Die Route liefert die Angaben des Servers für den Fehlerbericht. Sie ist nur mit
 Anmeldung erreichbar (gemessen: sonst 401), liest nur und prüft kein Geheimnis. Das allein sagt nichts darüber, was viele
@@ -117,7 +117,7 @@ zählen nicht mit. Geräte, die über denselben Reverse-Proxy kommen, teilen sic
 Abrufe je Minute und Gerät“.
 
 **Was bleibt:** Auch eine Ablehnung kostet den Server etwas Zeit, die Werte mit 200 Verbindungen liegen deshalb über denen ohne Last.
-CodeQL erkennt nur bekannte Bibliotheken zur Begrenzung und kann die Stelle weiter melden, wie bei 18 und 28.
+CodeQL erkennt die eigene Bremse nicht und meldet die Stelle weiter, wie bei 18 und 28, seit der Korrektur unter der Nummer 34.
 
 ### Test- und Prüfskripte (30–33)
 

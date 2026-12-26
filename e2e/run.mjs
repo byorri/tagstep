@@ -3553,7 +3553,7 @@ await step(
     await page.getByRole('button', { name: 'Fehlerbericht ansehen' }).click();
     const offline = await shown();
     isClean(offline);
-    assert(offline.includes('Der Server war nicht erreichbar'), offline);
+    assert(offline.includes('Die Angaben des Servers ließen sich nicht abrufen.'), offline);
     assert(/Ungesendete Änderungen: 1/.test(offline), offline);
     assert(/Anzeige\s+NotFoundError\s+[\w.-]+\.js:\d+:\d+/.test(offline), 'Fehler der Anzeige fehlt: ' + offline);
     await page.keyboard.press('Escape');
