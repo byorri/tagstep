@@ -1,19 +1,21 @@
 // Release approval on the publisher's PC (ADR 0009). Checks what CI built, then signs the channel manifest and SHA256SUMS.
 //   node tools/release/freigeben.mjs <Version> --ordner <Release-Ordner> --schluessel <Schlüsseldatei>
 //        --sandbox <ergebnis.txt> [--vorher <Ordner der letzten Freigabe>] [--sequenz N --migration ja|nein]
-//        [--vergleich <inhalt.json eines lokalen Builds>] [--docker sha256:<digest>] [--tage 90] [--hochladen]
+//        [--vergleich <inhalt.json eines lokalen Builds>] [--docker sha256:<digest>] [--tage 180]
 // The release folder holds what tools/package/build.mjs (locally or in CI) wrote: the setup, release-info.json,
-// inhalt.json, SHA256SUMS. Nothing is uploaded unless --hochladen is given and confirmed.
+// inhalt.json, SHA256SUMS. Nothing is uploaded here, that is tools/release/veroeffentlichen.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { channelOf, compareContents, compareVersions, parseSums, verifyDetached, verifyManifest } from '../../server/release.ts';
-import { ask, askHidden, changelogSection, decryptKey, readJson, run, sha256File, signDetached, sumsFor } from './lib.mjs';
+import { askHidden, changelogSection, decryptKey, readJson, run, sha256File, signDetached, sumsFor } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The Starter is built with csc on each machine and is not byte-identical; everything else must be. */
 export const NOT_REPRODUCIBLE = ['LernPilot.exe'];
 export const OPEN = 'OFFEN';
+/** How long an approval may be offered. Long enough that a quiet half year does not end updates, and never open-ended. */
+export const MAX_DAYS = 180;
 
 const fail = (text) => {
   throw new Error(text);
@@ -83,6 +85,8 @@ export function prepareRelease(o) {
     docker = { image: product.release.image, tag: version, digest: o.dockerDigest };
   }
 
+  const days = o.days ?? MAX_DAYS;
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) fail(`--tage: eine ganze Zahl von 1 bis ${MAX_DAYS}.`);
   const released = new Date(now);
   const manifest = {
     format: 1,
@@ -94,7 +98,7 @@ export function prepareRelease(o) {
     schema: info.schema,
     migration,
     released: released.toISOString(),
-    expires: new Date(released.getTime() + (o.days ?? 90) * 86_400_000).toISOString(),
+    expires: new Date(released.getTime() + days * 86_400_000).toISOString(),
     ...(o.minFrom ? { minFrom: o.minFrom } : {}),
     notes,
     windows: { file: setup, size: info.setupSize, sha256: setupSha },
@@ -126,6 +130,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const need = (n) => opt(n) ?? (console.error(`ABBRUCH: ${n} fehlt (siehe Kopf der Datei).`), process.exit(1));
   try {
     if (!version || version.startsWith('--')) fail('Version als erstes Argument angeben.');
+    if (args.includes('--hochladen')) fail('Hochladen ist ein eigener Schritt: tools/release/veroeffentlichen.mjs.');
     const dir = resolve(need('--ordner'));
     const product = readJson(join(ROOT, 'product.json'));
     const keyFile = readJson(need('--schluessel'));
@@ -163,20 +168,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { manifest } = result;
     console.log(`\nFreigabe vorbereitet: ${manifest.version} (Kanal ${manifest.channel}, Freigabe ${manifest.sequence}, gültig bis ${manifest.expires.slice(0, 10)})`);
     console.log(`Dateien in ${dir}:\n  ${result.files.join('\n  ')}`);
-    if (args.includes('--hochladen')) {
-      const repo = product.release.releaseRepository;
-      if (repo === OPEN) fail('product.json release.releaseRepository ist noch OFFEN; Hochladen erst nach der Namensentscheidung.');
-      const yes = await ask(`Version ${version} jetzt im privaten Repository ${repo} veröffentlichen? (ja/nein) `);
-      if (yes !== 'ja') {
-        console.log('Nicht hochgeladen.');
-        process.exit(0);
-      }
-      run('gh', ['release', 'create', `v${version}`, '--repo', repo, '--title', `${product.name} ${version}`, '--notes', manifest.notes,
-        ...(manifest.channel === 'beta' ? ['--prerelease'] : []), ...result.files.map((f) => join(dir, f))], { stdio: 'inherit' });
-      console.log(`Veröffentlicht in ${repo}.`);
-    } else {
-      console.log('\nNicht hochgeladen. Prüfen: node tools/release/pruefen.mjs <Ordner>; hochladen: dasselbe mit --hochladen.');
-    }
+    console.log('\nNichts hochgeladen. Prüfen: tools/release/pruefen.mjs, hochladen: tools/release/veroeffentlichen.mjs.');
   } catch (e) {
     console.error(`\nABBRUCH: ${e.message}`);
     process.exit(1);
