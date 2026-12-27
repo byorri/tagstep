@@ -69,7 +69,10 @@ export function descendants(list, known) {
   return found;
 }
 
-/** Ends a process and what it started, and nothing else (taskkill /T goes by the parent's number alone). */
+/**
+ * Ends a process and what it started, and nothing else (taskkill /T goes by the parent's number alone). On Windows a
+ * process whose starter ended before cannot be told from a stranger, so it goes on; no tool here leaves one behind.
+ */
 function stopTree(child, started) {
   if (process.platform !== 'win32') return process.kill(-child.pid, 'SIGKILL');
   let known;
@@ -170,7 +173,8 @@ export async function runWatched(cmd, args, o) {
     child.on('close', done);
   }).finally(() => clearInterval(watch));
   await stopped;
-  log(`Speicherplatz: ${gb(before)} frei beim Start, ${gb(least)} im Tiefpunkt, ${gb(free())} am Ende.`);
+  const after = free();
+  log(`Speicherplatz: ${gb(before)} frei beim Start, ${gb(Math.min(least, after))} im Tiefpunkt, ${gb(after)} am Ende.`);
   const lost = lostCopies(started);
   if (lost === undefined) log('Ob Windows dabei Schattenkopien gelöscht hat, ließ sich hier nicht prüfen.');
   else if (lost) log(`ACHTUNG: Windows hat während des Laufs Schattenkopien gelöscht (${lost} Einträge von Volsnap im Ereignisprotokoll).`);
