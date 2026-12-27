@@ -53,6 +53,7 @@ static class Starter
                 if (mode != "--hintergrund") OpenWindowOfRunning();
                 return 0;
             }
+            SetProcessDPIAware(); // else Windows enlarges the finished picture of every window, with blurred text
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var app = new TrayApp(mode != "--hintergrund");
@@ -61,6 +62,10 @@ static class Starter
             return app.ExitCode;
         }
     }
+
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    /// <summary>1.5 for a screen at 150 %.</summary>
+    internal static float Scale { get { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96; } }
 
     // ---- --schuetzen, --entschuetzen ------------------------------------------------------------------------
     static int Dpapi(bool protect)
@@ -116,9 +121,10 @@ static class Starter
         string setup = Path.Combine(DataHome, "einrichtung.html");
         if (File.Exists(setup)) url = new Uri(setup).AbsoluteUri;
         string edge = FindEdge();
-        // fits small screens too (laptops at 150 %, the sandbox)
+        // fits small screens too (laptops at 150 %, the sandbox); Edge counts in units of 100 %
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        int width = Math.Min(1280, area.Width - 40), height = Math.Min(860, area.Height - 40);
+        float scale = Scale;
+        int width = Math.Min(1280, (int)(area.Width / scale) - 40), height = Math.Min(860, (int)(area.Height / scale) - 40);
         if (edge != null)
         {
             var psi = new ProcessStartInfo(edge,

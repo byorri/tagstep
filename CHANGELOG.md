@@ -14,6 +14,7 @@ Neu:
 
 Behoben:
 - **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
+- **Unscharfe Schrift unter Windows:** Bei vergrößerter Anzeige, etwa 150 %, sind die Fenster und Meldungen der Windows-App jetzt scharf.
 
 ## [0.7.0-beta.8] – 2026-12-27
 

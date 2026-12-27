@@ -9,7 +9,7 @@ using System.Windows.Forms;
 sealed class PasswordDialog : Form
 {
     const int MinLength = 8; // as in server/auth.ts, which checks it again
-    const int TextWidth = 400;
+    static int TextWidth { get { return Px(400); } }
 
     readonly Func<string, string> change;
     readonly TableLayoutPanel content = new TableLayoutPanel();
@@ -30,7 +30,7 @@ sealed class PasswordDialog : Form
         this.change = change;
         Text = ProductInfo.Name;
         Font = SystemFonts.MessageBoxFont;
-        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleMode = AutoScaleMode.None; // every length goes through Px
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -44,11 +44,11 @@ sealed class PasswordDialog : Form
         content.AutoSize = true;
         content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         content.Dock = DockStyle.Fill;
-        content.Padding = new Padding(20, 16, 20, 12);
+        content.Padding = new Padding(Px(20), Px(16), Px(20), Px(12));
         footer.AutoSize = true;
         footer.Dock = DockStyle.Bottom;
         footer.FlowDirection = FlowDirection.RightToLeft;
-        footer.Padding = new Padding(14, 10, 14, 10);
+        footer.Padding = new Padding(Px(14), Px(10), Px(14), Px(10));
         footer.BackColor = SystemColors.Control;
 
         show.Text = "Passwort anzeigen";
@@ -56,14 +56,15 @@ sealed class PasswordDialog : Form
         show.CheckedChanged += (s, e) => first.UseSystemPasswordChar = second.UseSystemPasswordChar = !show.Checked;
 
         errorText = Paragraph("");
-        errorText.MaximumSize = new Size(TextWidth - 28, 0);
+        errorText.MaximumSize = new Size(TextWidth - Px(28), 0);
         if (!SystemInformation.HighContrast) errorText.ForeColor = Color.FromArgb(164, 38, 44);
         var sign = new PictureBox();
         sign.Image = SystemIcons.Error.ToBitmap(); // Windows hands it out in 32 pixels only
         sign.SizeMode = PictureBoxSizeMode.Zoom;
-        sign.Size = new Size(16, 16);
+        sign.Size = new Size(Px(16), Px(16));
+        sign.Margin = new Padding(Px(3), Px(5), Px(3), 0);
         error.AutoSize = true;
-        error.Margin = new Padding(0, 6, 0, 0);
+        error.Margin = new Padding(0, Px(6), 0, 0);
         error.Controls.Add(sign, 0, 0);
         error.Controls.Add(errorText, 1, 0);
         error.Visible = false;
@@ -170,6 +171,9 @@ sealed class PasswordDialog : Form
         base.OnFormClosing(e);
     }
 
+    /// <summary>Pixels on this screen for a length at 100 %.</summary>
+    static int Px(int length) { return (int)Math.Round(length * Starter.Scale); }
+
     static Label Heading(string text)
     {
         var label = Paragraph(text);
@@ -184,7 +188,7 @@ sealed class PasswordDialog : Form
         label.UseMnemonic = false;
         label.AutoSize = true;
         label.MaximumSize = new Size(TextWidth, 0);
-        label.Margin = new Padding(0, 6, 0, 2);
+        label.Margin = new Padding(0, Px(6), 0, Px(2));
         return label;
     }
 
@@ -193,7 +197,7 @@ sealed class PasswordDialog : Form
         var box = new TextBox();
         box.UseSystemPasswordChar = true;
         box.Width = TextWidth;
-        box.Margin = new Padding(0, 0, 0, 4);
+        box.Margin = new Padding(0, 0, 0, Px(4));
         return box;
     }
 
@@ -202,7 +206,8 @@ sealed class PasswordDialog : Form
         var button = new Button();
         button.Text = text;
         button.AutoSize = true;
-        button.MinimumSize = new Size(120, 28);
+        button.MinimumSize = new Size(Px(120), Px(28));
+        button.Margin = new Padding(Px(3));
         button.UseVisualStyleBackColor = true;
         return button;
     }

@@ -92,6 +92,7 @@ public static class Fenster {
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
   static string Kind(IntPtr window) { var s = new StringBuilder(256); GetClassName(window, s, s.Capacity); return s.ToString().ToUpperInvariant(); }
   public static string Text(IntPtr window) { var s = new StringBuilder(1024); SendMessage(window, 0x000D, (IntPtr)s.Capacity, s); return s.ToString(); } // WM_GETTEXT
   public static IntPtr[] Dialogs(int process, string title) {
@@ -105,6 +106,7 @@ public static class Fenster {
     EnumChildWindows(dialog, (w, l) => { if (IsWindowVisible(w) && Kind(w).Contains("." + kind + ".")) all.Add(w); return true; }, IntPtr.Zero);
     return all.ToArray();
   }
+  public static bool Sharp(IntPtr window) { return GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) > 0; } // not enlarged by Windows
   public static bool Hidden(IntPtr edit) { return (GetWindowLong(edit, -16) & 0x20) != 0; } // ES_PASSWORD
   public static void Fill(IntPtr edit, string text) { SendMessage(edit, 0x000C, IntPtr.Zero, text); } // WM_SETTEXT
   public static void Click(IntPtr button) { PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); } // BM_CLICK
@@ -230,6 +232,7 @@ try {
   Test-Step 'Die Anmeldeseite an diesem PC kann das Fenster anfordern' { (Invoke-Api GET '/api/session').json.resetWindow -eq $true }
   Test-Step 'Das Fenster geht auf' { (Invoke-Api POST '/api/password/window').status -eq 202 -and (Test-Text 'Neues Passwort festlegen') }
   Save-Window '1-fenster'
+  Test-Step 'Das Fenster zeichnet sich selbst in der Größe des Bildschirms, die Schrift bleibt scharf' { [Fenster]::Sharp((Get-Dialogs)[0]) }
   Test-Step 'Eine zweite Anfrage öffnet kein zweites' {
     (Invoke-Api POST '/api/password/window').status -eq 202 -and (Start-Sleep 1) -eq $null -and (Get-Dialogs).Count -eq 1
   }
