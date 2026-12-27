@@ -3187,6 +3187,138 @@ await step(
 );
 
 await step(
+  'Links im Fenster der Windows-App: fremde an den Standardbrowser, eigene und E-Mail wie bisher',
+  async () => {
+    const D = '2026-10-05';
+    const own = `${BASE}/#/tag/2026-12-14`;
+    const link = (href, text) => ({ type: 'link', href, content: [{ type: 'text', text, styles: {} }] });
+    const gap = { type: 'text', text: ' und ', styles: {} };
+    const content = [link('https://example.org/seite?a=1', 'Fremde Seite'), gap, link(own, 'Eigene Seite')];
+    await page.goto(`${BASE}/#/einstellungen`);
+    const saved = await page.evaluate(
+      async ([d, format, content]) => {
+        const doc = [{ id: 'l1', type: 'paragraph', props: {}, content, children: [] }];
+        const { revision = 0 } = await (await fetch(`/api/days/${d}`)).json();
+        const body = JSON.stringify({ format, baseRevision: revision, doc, meta: {} });
+        return (await fetch(`/api/days/${d}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }))
+          .status;
+      },
+      [D, DOC_FORMAT, content],
+    );
+    assert(saved === 200, `Tag mit Links nicht gespeichert (${saved})`);
+
+    // the window as the starter opens it, on a server that answers like the one of the Windows app
+    const dir = mkdtempSync(join(tmpdir(), 'lernpilot-e2e-app-'));
+    tempDirs.push(dir);
+    const app = await chromium.launchPersistentContext(dir, {
+      ...browserOpts,
+      args: [`--app=${BASE}/`],
+      viewport: { width: 1200, height: 860 },
+      serviceWorkers: 'block',
+    });
+    const handed = [];
+    let refuse = false;
+    const asWindowsApp = async (c) => {
+      await c.route('**/api/session', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), deployment: 'windows', opensLinks: true },
+        });
+      });
+      await c.route('**/api/links/open', (route) => {
+        if (refuse) return route.fulfill({ status: 403, json: { error: 'nein' } });
+        handed.push(route.request().postDataJSON().url);
+        return route.fulfill({ status: 202, json: { ok: true } });
+      });
+      await c.route('https://example.org/**', (route) =>
+        route.fulfill({ body: 'fremde Seite', contentType: 'text/plain' }),
+      );
+    };
+    const handedOver = async (what, url, act) => {
+      const before = handed.length;
+      await act();
+      for (let i = 0; i < 40 && handed.length === before; i++) await w.waitForTimeout(50);
+      await w.waitForTimeout(200);
+      assert(handed.length === before + 1 && handed.at(-1) === url, `${what}: ${JSON.stringify(handed.slice(before))}`);
+      assert(app.pages().length === 1 && w.url().startsWith(BASE), `${what}: auch im eigenen Fenster geöffnet`);
+    };
+    const opensHere = async (what, url, act, c = app) => {
+      const before = handed.length;
+      const popup = c.waitForEvent('page', { timeout: 5000 });
+      await act();
+      const p = await popup;
+      await p.waitForURL(url);
+      await p.close();
+      assert(handed.length === before, `${what}: an den Standardbrowser gegeben`);
+    };
+    await asWindowsApp(app);
+    const w = app.pages()[0];
+    await w.goto(BASE);
+    const maker = w.getByRole('link', { name: 'byorri., Entwicklerwebsite' });
+    await handedOver('Anmeldeseite', 'https://byorri.dev/', () => maker.click());
+    await w.getByLabel('Passwort').fill(TEST_PASSWORD);
+    await w.getByRole('button', { name: 'Anmelden' }).click();
+    await w.locator('.lp-side').waitFor();
+
+    await w.goto(`${BASE}/#/tag/${D}`);
+    const other = editor(w).getByText('Fremde Seite');
+    await handedOver('Editor', 'https://example.org/seite?a=1', () => other.click());
+    await other.hover();
+    await handedOver('Leiste am Link', 'https://example.org/seite?a=1', () =>
+      w.locator('.bn-link-toolbar').getByRole('button', { name: 'In neuem Tab öffnen' }).click(),
+    );
+    await opensHere('Eigene Seite im Editor', own, () => editor(w).getByText('Eigene Seite').click());
+
+    await w.goto(`${BASE}/#/druck/${D}/${D}`);
+    await handedOver('Druckansicht', 'https://example.org/seite?a=1', () =>
+      w.getByRole('link', { name: 'Fremde Seite' }).click(),
+    );
+
+    await w.goto(`${BASE}/#/einstellungen`);
+    const about = w.getByRole('region', { name: 'Über Tagstep' });
+    const source = about.getByRole('link', { name: 'Quellcode' });
+    await handedOver('Quellcode', 'https://github.com/byorri/tagstep', () => source.click());
+    await handedOver('Mittlere Maustaste', 'https://github.com/byorri/tagstep', () =>
+      source.click({ button: 'middle' }),
+    );
+    await handedOver('Tastatur', 'https://github.com/byorri/tagstep', () => source.press('Enter'));
+    await opensHere('Lizenztext', `${BASE}/lizenz.txt`, () => about.getByRole('link', { name: 'Lizenztext' }).click());
+    const mail = await about.locator('a[href^="mailto:"]').evaluate((a) => {
+      let kept = false;
+      // the last word on the click: did the app leave it to the browser? then stop it, no mail program here
+      window.addEventListener(
+        'click',
+        (e) => {
+          kept = !e.defaultPrevented;
+          e.preventDefault();
+        },
+        { once: true },
+      );
+      a.click();
+      return kept;
+    });
+    assert(mail, 'E-Mail-Link nicht dem Browser überlassen');
+
+    // the starter is not there: better in this browser than not at all
+    refuse = true;
+    await w.goto(`${BASE}/#/tag/${D}`);
+    await opensHere('Rückfall', 'https://example.org/seite?a=1', () => other.click());
+    refuse = false;
+    await app.close();
+
+    // the same server in an ordinary tab: that browser is the one the user has chosen
+    const b = await chromium.launch(browserOpts);
+    const tab = await b.newContext({ serviceWorkers: 'block', storageState: await ctx.storageState() });
+    await asWindowsApp(tab);
+    const t = await tab.newPage();
+    await t.goto(`${BASE}/#/tag/${D}`);
+    await opensHere('Tab', 'https://example.org/seite?a=1', () => editor(t).getByText('Fremde Seite').click(), tab);
+    await b.close();
+  },
+);
+
+await step(
   'Über Tagstep: Sprung aus der Liste, Links, Lizenztexte erreichbar; die Arbeitsfläche ohne Marke',
   async () => {
     await page.goto(BASE + '/#/einstellungen');

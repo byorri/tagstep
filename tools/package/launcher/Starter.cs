@@ -17,6 +17,9 @@
 //
 // Forgotten password (ADR 0018): the line LERNPILOT_PASSWORT only opens the window (PasswordDialog.cs). What is typed
 // there goes to app\scripts\passwort.ts through its standard input, never into a command line or the log.
+//
+// Links to other sites (ADR 0020): the line LERNPILOT_LINK <address> opens the browser chosen in Windows. It is not
+// written to the log, which people send along with a bug report.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -266,6 +269,7 @@ static class Starter
         public event Action<UpdateRequest> UpdateRequested;
         /// <summary>"Passwort vergessen?" was clicked on the sign-in page of this PC.</summary>
         public event Action PasswordWindowRequested;
+        public event Action<string> LinkRequested;
 
         public Server()
         {
@@ -294,6 +298,11 @@ static class Starter
         void OnLine(string line)
         {
             if (line == null) return;
+            if (line.StartsWith("LERNPILOT_LINK "))
+            {
+                if (LinkRequested != null) LinkRequested(line.Substring(15));
+                return; // not into the log
+            }
             Match m = Regex.Match(line, "^LERNPILOT_READY .*\"port\":(\\d+)");
             if (m.Success) { Port = int.Parse(m.Groups[1].Value); Ready.Set(); }
             if (line.StartsWith("LERNPILOT_UPDATE ") && UpdateRequested != null) UpdateRequested(UpdateRequest.Parse(line));
@@ -505,6 +514,7 @@ sealed class TrayApp : ApplicationContext
             server = new Starter.Server();
             server.UpdateRequested += r => ui.Post(_ => { if (r != null) InstallUpdate(r); }, null);
             server.PasswordWindowRequested += () => ui.Post(_ => ShowPasswordDialog(true), null);
+            server.LinkRequested += link => ui.Post(_ => OpenLink(link), null);
         }
         catch (Exception e)
         {
@@ -525,6 +535,23 @@ sealed class TrayApp : ApplicationContext
             ? "Der Server hat sich nach 90 Sekunden nicht gemeldet."
             : server.Failure());
         return Running;
+    }
+
+    /// <summary>Only web addresses in plain ASCII without blanks and quotes, as server/routes/links.ts hands them over:
+    /// anything else could be a program or a file to ShellExecute.</summary>
+    void OpenLink(string link)
+    {
+        if (!Regex.IsMatch(link, "^https?://[!#-~]+\\z")) return;
+        try
+        {
+            using (Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })) { }
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            MessageBox.Show("Windows hat den Link nicht geöffnet: " + e.Message + "\r\n\r\n" +
+                "Den Browser legst du in Windows fest: Einstellungen → Apps → Standard-Apps.",
+                ProductInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     void ServerEnded()

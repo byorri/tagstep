@@ -16,6 +16,7 @@ import { noteError } from './errorLog.ts';
 import { MAX_FILE_BYTES } from './files.ts';
 import { registerDayRoutes } from './routes/days.ts';
 import { registerFileRoutes } from './routes/files.ts';
+import { LINK_ROUTE, registerLinkRoutes } from './routes/links.ts';
 import { registerOperationRoutes } from './routes/operations.ts';
 import { registerPreferenceRoutes } from './routes/preferences.ts';
 import { registerReportRoutes } from './routes/report.ts';
@@ -50,6 +51,7 @@ const PUBLIC_ROUTES = new Set([
   '/api/health',
   CONTROL_ROUTE,
   RESET_WINDOW_ROUTE,
+  LINK_ROUTE, // checks the session itself
   '/',
   '/*',
 ]);
@@ -76,6 +78,7 @@ export async function buildApp(
     control?: Control;
     setupCode?: string;
     showResetWindow?: () => void;
+    openLink?: (url: string) => void;
     /** a test double for the starter */
     autostart?: Autostart;
     /** test doubles and the starter's channel for the update function (ADR 0011) */
@@ -126,7 +129,9 @@ export async function buildApp(
     deployment: cfg.deployment,
     setup: opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined,
     showResetWindow: opts.showResetWindow,
+    opensLinks: !!opts.openLink,
   });
+  registerLinkRoutes(app, db, opts.openLink);
   registerDayRoutes(app, db);
   registerFileRoutes(app, db, cfg.home);
   registerViewRoutes(app, db);

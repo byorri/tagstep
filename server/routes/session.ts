@@ -33,12 +33,14 @@ type Options = {
   setup?: { code: string; home: string };
   /** Windows app only: asks the starter to show its window for a new password (ADR 0018) */
   showResetWindow?: () => void;
+  /** Windows app only: links to other sites go to the browser chosen in Windows (server/routes/links.ts) */
+  opensLinks?: boolean;
 };
 
 export function registerSessionRoutes(
   app: FastifyInstance,
   db: DatabaseSync,
-  { deployment, setup, showResetWindow }: Options,
+  { deployment, setup, showResetWindow, opensLinks }: Options,
 ): void {
   const limiter = new LoginLimiter();
   // the socket address only: a header (tailscale-user-login) can be set by anyone who reaches the port directly
@@ -64,6 +66,7 @@ export function registerSessionRoutes(
     // the sign-in page explains where a forgotten password can be replaced
     deployment,
     resetWindow: !!showResetWindow && isLocalDirect(req),
+    opensLinks: !!opensLinks && isLocalDirect(req),
   }));
 
   app.post<{ Body: PasswordBody }>('/api/setup', async (req, reply) => {

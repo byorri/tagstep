@@ -3,30 +3,14 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from '../server/app.ts';
 import { type Autostart, windowsAutostart } from '../server/autostart.ts';
-import { loadConfig } from '../server/config.ts';
-import { openDb } from '../server/db.ts';
-import { newSetupCode } from '../server/setupCode.ts';
-import { makeApp, ORIGIN } from './helpers.ts';
+import { makeApp } from './helpers.ts';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'lernpilot-autostart-'));
-const local = { host: 'localhost:8430', origin: ORIGIN };
 
 /** The Windows app with a stand-in for the starter, and a signed-in browser. */
 async function windowsApp(autostart: Autostart) {
-  const home = folder();
-  const db = openDb(join(home, 'lernpilot.db'));
-  const setupCode = newSetupCode(home);
-  const cfg = { ...loadConfig(home, { backupTargets: [] }), deployment: 'windows' as const };
-  const app = await buildApp(db, cfg, { webRoot: join(home, 'no-web'), setupCode, autostart });
-  const signedIn = await app.inject({
-    method: 'POST',
-    url: '/api/setup',
-    headers: local,
-    payload: { password: 'geheim-123', code: setupCode },
-  });
-  const h = { ...local, cookie: String(signedIn.headers['set-cookie']).split(';')[0] };
+  const { app, h } = await makeApp({ deployment: 'windows', options: { autostart } });
   const get = (headers: Record<string, string> = h) => app.inject({ method: 'GET', url: '/api/autostart', headers });
   const put = (payload: object, headers: Record<string, string> = h) =>
     app.inject({ method: 'PUT', url: '/api/autostart', headers, payload });

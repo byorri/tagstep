@@ -8,6 +8,7 @@ import './styles/index.css';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { noteDisplayError } from './lib/displayErrors.ts';
+import { openLinksInDefaultBrowser } from './lib/externalLinks.ts';
 import { parseHash } from './lib/route.ts';
 import { openDays } from './sync.ts';
 import { ErrorView } from './views/ErrorView.tsx';
@@ -27,6 +28,8 @@ window.addEventListener('unhandledrejection', (e) => noteDisplayError(e.reason))
 window.addEventListener('beforeunload', (e) => {
   if ([...openDays].some((d) => d.atRisk)) e.preventDefault();
 });
+
+openLinksInDefaultBrowser();
 
 function WholeApp() {
   const route = parseHash(location.hash);

@@ -1,13 +1,13 @@
-﻿# What the Windows app does with Windows, on a real desktop: password reset (ADR 0018) and start with Windows (ADR 0019).
-# The starter is compiled like in build.mjs and runs with a name, data folder, port and app id of its own, so an
+﻿# What the Windows app does with Windows, on a real desktop: password reset (ADR 0018), start with Windows (ADR 0019)
+# and links in the default browser (ADR 0020), which opens a page of this script for it. The starter is compiled like in build.mjs and runs with a name, data folder, port and app id of its own, so an
 # installed Tagstep and its shortcuts are not touched. The window is filled in
 # through window messages and the console through its input buffer: no key goes to another window, and the pictures show
 # only the window itself. Needs Node.js 24 and a built web app (npm ci, npm run build).
 #
 #   powershell -ExecutionPolicy Bypass -File tests\windows\windows-app.ps1 [-Out <folder>] [-Stay] [-SecondAccount]
 #
-# -Stay opens the app afterwards with the invented day of e2e/seed.ts, for trying it out by hand, and waits for Enter,
-# also when a check has failed.
+# -Stay opens the app afterwards with the invented day of e2e/seed.ts and one with links, for trying it out by hand, and
+# waits for Enter, also when a check has failed. It notes which program is in front: only browsers by name.
 # -SecondAccount also tries it from another Windows account. It creates that account and removes it again, which needs
 # administrator rights: only for a throwaway machine (CI).
 param([string]$Out = "$PSScriptRoot\..\..\test-results\windows", [switch]$Stay, [switch]$SecondAccount)
@@ -125,6 +125,10 @@ public static class Fenster {
     EnumChildWindows(dialog, (w, l) => { if (IsWindowVisible(w) && Kind(w).Contains("." + kind + ".")) all.Add(w); return true; }, IntPtr.Zero);
     return all.ToArray();
   }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int AssocQueryString(uint flags, uint what, string scheme, string verb, StringBuilder text, ref uint size);
+  public static int Front() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return (int)p; }
+  public static string DefaultBrowser() { var s = new StringBuilder(1024); uint n = 1024; AssocQueryString(0x1000, 2, "http", "open", s, ref n); return s.ToString(); }
   public static bool Sharp(IntPtr window) { return GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) > 0; } // not enlarged by Windows
   public static bool Hidden(IntPtr edit) { return (GetWindowLong(edit, -16) & 0x20) != 0; } // ES_PASSWORD
   public static void Fill(IntPtr edit, string text) { SendMessage(edit, 0x000C, IntPtr.Zero, text); } // WM_SETTEXT
@@ -142,6 +146,33 @@ public static class Fenster {
   }
 }
 '@
+# ---- another site, only for this PC: it tells which browser has asked for the page ----
+$site = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+function Get-Visit {
+  while ($site.Pending()) {
+    $c = $site.AcceptTcpClient()
+    try {
+      $c.ReceiveTimeout = 3000 # browsers also connect without asking for anything
+      $r = New-Object IO.StreamReader $c.GetStream()
+      $request = $r.ReadLine(); $agent = ''
+      while ($h = $r.ReadLine()) { if ($h -like 'User-Agent:*') { $agent = $h } }
+      $page = [Text.Encoding]::UTF8.GetBytes('<!doctype html><meta charset="utf-8"><title>Prüfseite</title><h1>Hier ist der Link angekommen.</h1><p>Dieser Tab kann zu.</p>')
+      $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html`r`nContent-Length: $($page.Length)`r`nConnection: close`r`n`r`n")
+      $c.GetStream().Write($head, 0, $head.Length); $c.GetStream().Write($page, 0, $page.Length)
+      if ($request -like 'GET /pruefung*') { return [pscustomobject]@{ path = $request.Split(' ')[1]; agent = $agent } }
+    } catch [IO.IOException] { } finally { $c.Close() }
+  }
+}
+# the program Windows opens http addresses with, and how that browser introduces itself
+$browser = [IO.Path]::GetFileNameWithoutExtension([Fenster]::DefaultBrowser())
+$agents = @{ msedge = 'Edg/'; firefox = 'Firefox/'; opera = 'OPR/' }
+$sign = if ($agents[$browser]) { $agents[$browser] } else { 'Chrome/' }
+function Get-Front {
+  $p = (Get-Process -Id ([Fenster]::Front()) -ErrorAction SilentlyContinue).ProcessName
+  if ($p -in $browser, 'msedge') { $p } else { 'anderes Programm' }
+}
+
+# ---- what is on the screen ----
 function Get-Dialogs { , [Fenster]::Dialogs($app.Id, $id) }
 function Save-Window([string]$name) {
   try { [Fenster]::Save((Get-Dialogs)[0], "$Out\$name.png") } catch { Write-Host "        kein Bild $name : $($_.Exception.Message)" }
@@ -221,6 +252,7 @@ try {
   Write-Host "Programm: $stage, Daten: $data"
   New-Item -ItemType Directory -Force "$stage\runtime", "$stage\app\scripts" | Out-Null
   Copy-Item (Get-Command node).Source $node
+  Copy-Item "$root\tools\package\launcher\tagstep.ico" $stage
   foreach ($d in 'server', 'shared', 'dist') { Copy-Item "$root\$d" "$stage\app\$d" -Recurse }
   Copy-Item "$root\scripts\passwort.ts", "$root\scripts\restore.ts" "$stage\app\scripts"
   Copy-Item "$root\package.json", "$root\package-lock.json", "$root\product.json" "$stage\app"
@@ -333,6 +365,22 @@ try {
     (Get-Autostart) -eq 'aus' -and (Set-Autostart $true) -eq 'ein' -and (Get-Shortcut).TargetPath -eq $exe
   }
 
+  $site.Start()
+  $there = "http://localhost:$($site.LocalEndpoint.Port)/pruefung"
+  Write-Host "        Standardbrowser laut Windows: $browser"
+  Test-Step 'Ein fremder Link geht im Standardbrowser auf' {
+    if ((Invoke-Api POST '/api/links/open' @{ url = "$there`?wort=grün und blau" } $web).status -ne 202) { return $false }
+    $v = Wait-For { Get-Visit } 60
+    Write-Host "        geöffnet von: $($v.agent)"
+    Write-Host "        im Vordergrund: $(Get-Front)"
+    $v.path -eq '/pruefung?wort=gr%C3%BCn%20und%20blau' -and $v.agent.Contains($sign)
+  }
+  Test-Step 'Programme und Dateien öffnet Tagstep so nicht' {
+    (Invoke-Api POST '/api/links/open' @{ url = 'file:///C:/Windows/System32/notepad.exe' } $web).status -eq 400 -and
+    (Invoke-Api POST '/api/links/open' @{ url = $there }).status -eq 401
+  }
+  Test-Step 'Im Protokoll steht kein Link' { -not [IO.File]::ReadAllText("$data\logs\server.log").Contains('/pruefung') }
+
   Test-Step 'Beenden' { Stop-App }
   # the source installation: the same program in a console window, here with the server stopped
   Test-Step 'passwort-lernpilot.cmd bei beendetem Server: verdeckte Eingabe in der Konsole' {
@@ -359,16 +407,40 @@ try {
     $env:LERNPILOT_HOME = $data
     & $node "$root\e2e\seed.ts" | Out-Host
     Remove-Item Env:LERNPILOT_HOME
+    Start-App
+    $n = 0
+    $links = @(foreach ($l in @(@("$there`?von=Hand", 'Fremde Seite (Standardbrowser)'), @("http://localhost:$(Get-Port)/#/tag/2026-12-14", 'Eigener Tag (bleibt in Tagstep)'), @('mailto:test@example.org', 'E-Mail (Mailprogramm)'))) {
+      @{ id = "l$((++$n))"; type = 'paragraph'; props = @{}; children = @(); content = @(@{ type = 'link'; href = $l[0]; content = @(@{ type = 'text'; text = $l[1]; styles = @{} }) }) }
+    })
+    Invoke-Api PUT '/api/days/2026-12-16' @{ format = 4; baseRevision = 0; doc = $links; meta = @{} } $web | Out-Null
+    Set-Autostart $false | Out-Null
+    Remove-ItemProperty $switches "$id.lnk" -ErrorAction SilentlyContinue
+    Stop-App | Out-Null
     $app = Start-Process $exe -PassThru
-    Write-Host "`nTagstep öffnet sich jetzt zum Ausprobieren, mit einem erfundenen Tag (14.12.2026)."
-    Write-Host 'Auf der Anmeldeseite „Passwort vergessen?“ anklicken und ein beliebiges neues Passwort festlegen.'
-    Read-Host 'Wenn du fertig bist, hier Enter drücken. Dann wird das Test-Tagstep entfernt' | Out-Null
+    Write-Host "`nTagstep öffnet sich jetzt zum Ausprobieren, mit erfundenen Tagen (14.12. und 16.12.2026)."
+    Write-Host '1. Auf der Anmeldeseite „Passwort vergessen?“ anklicken und ein beliebiges neues Passwort festlegen.'
+    Write-Host '2. Am Mittwoch, 16.12.2026, die drei Links anklicken.'
+    Write-Host '3. Einstellungen, Windows-App: den Autostart einschalten. Dann in Windows unter Einstellungen, Apps, Autostart'
+    Write-Host "   den Eintrag $id ausschalten und zu Tagstep zurückkehren."
+    Write-Host 'Wenn du fertig bist, hier in diesem Fenster Enter drücken. Dann wird das Test-Tagstep entfernt.'
+    while ([Console]::KeyAvailable) { [Console]::ReadKey($true) | Out-Null } # pressed before
+    $front = ''; $switch = ''
+    while (-not ([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq 'Enter')) {
+      $v = Get-Visit
+      if ($v) { Write-Host "        $(Get-Date -Format HH:mm:ss) Link angekommen, $($v.agent)" }
+      $now = Get-Front
+      if ($now -ne $front) { $front = $now; Write-Host "        $(Get-Date -Format HH:mm:ss) im Vordergrund: $now" }
+      $now = Get-WindowsSwitch
+      if ($now -ne $switch) { $switch = $now; Write-Host "        $(Get-Date -Format HH:mm:ss) Schalter von Windows: $now, Tagstep meldet: $((& $exe --autostart | Out-String).Trim())" }
+      Start-Sleep -Milliseconds 250
+    }
     if (-not $app.HasExited) { Stop-App | Out-Null }
   }
 } catch {
   $fails++
   Write-Host "ABBRUCH Zeile $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
 } finally {
+  $site.Stop()
   if ($app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
   Start-Sleep 1
   Copy-Item "$data\logs\server.log" "$Out\server.log" -ErrorAction SilentlyContinue

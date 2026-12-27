@@ -64,6 +64,8 @@ Rechtsklick darauf:
 Das Fenster zu schließen beendet Tagstep nicht. Es läuft im Infobereich weiter, bis du **Beenden** wählst oder
 dich abmeldest. Läuft Tagstep schon, öffnet ein zweiter Klick auf die Verknüpfung nur das Fenster.
 
+Links zu anderen Webseiten öffnen sich in dem Browser, den du in Windows als Standard festgelegt hast.
+
 ## Autostart
 
 Unter *Einstellungen → Windows-App* legst du fest, ob Tagstep beim Anmelden an Windows im Hintergrund startet. Es öffnet sich dabei kein

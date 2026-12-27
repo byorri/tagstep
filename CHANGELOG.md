@@ -15,6 +15,8 @@ Neu:
   Anmelden an Windows startet. Dort steht der tatsächliche Stand, auch wenn der Autostart in Windows selbst ausgeschaltet ist.
 
 Behoben:
+- **Links in der Windows-App:** Links zu anderen Seiten öffnen sich jetzt in dem Browser, der in Windows als Standard festgelegt ist, statt
+  immer in Edge.
 - **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
 - **Unscharfe Schrift unter Windows:** Bei vergrößerter Anzeige, etwa 150 %, sind die Fenster und Meldungen der Windows-App jetzt scharf.
 

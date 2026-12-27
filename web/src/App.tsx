@@ -8,6 +8,7 @@ import { applyCodeLanguages, type CodeLanguages } from './editor/languages.ts';
 import { localToday } from './lib/dates.ts';
 import { watchDaysOff } from './lib/daysOff.ts';
 import { UNAUTHORIZED_EVENT } from './lib/events.ts';
+import { setOpensLinks } from './lib/externalLinks.ts';
 import { useMedia } from './lib/hooks.ts';
 import { dayHref, useRoute } from './lib/route.ts';
 import {
@@ -44,6 +45,8 @@ export type Session = {
   /** how the server runs, and whether it can show a window for a new password on this PC (ADR 0018) */
   deployment?: string;
   resetWindow?: boolean;
+  /** the server passes links to other sites on to the default browser (lib/externalLinks.ts) */
+  opensLinks?: boolean;
 };
 
 /** Browser bar colour per scheme (the page header colour), see also index.html. */
@@ -74,7 +77,9 @@ export function App() {
 
   const loadSession = useCallback(async () => {
     try {
-      setSession(await api<Session>('/api/session'));
+      const s = await api<Session>('/api/session');
+      setOpensLinks(s.opensLinks ?? false);
+      setSession(s);
       setOfflineStart(false);
     } catch (e) {
       // offline at startup: open the app anyway with what this device has stored
