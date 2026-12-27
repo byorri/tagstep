@@ -73,6 +73,20 @@ const PAGES = [
     },
     after: (page) => page.unroute('**/api/status'),
   },
+  // the section of the Windows app, with the longest text it has
+  {
+    name: 'einstellungen-windows',
+    hash: '#/einstellungen',
+    before: async (page) => {
+      await page.route('**/api/status', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), deployment: 'windows' } });
+      });
+      await page.route('**/api/autostart', (route) => route.fulfill({ json: { state: 'gesperrt', canChange: true } }));
+    },
+    open: (page) => page.getByRole('region', { name: 'Windows-App' }).locator('.lp-banner').scrollIntoViewIfNeeded(),
+    after: (page) => page.unroute('**/api/status').then(() => page.unroute('**/api/autostart')),
+  },
   // a day that cannot be drawn, with a change the server does not have
   {
     name: 'fehlerseite',

@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { SANDBOX_POLICY } from '../shared/playground.ts';
 import { PRODUCT } from '../shared/product.ts';
 import { checkSession, SESSION_COOKIE } from './auth.ts';
+import { type Autostart, windowsAutostart } from './autostart.ts';
 import type { Config } from './config.ts';
 import { CONTROL_ROUTE, type Control, registerControlRoute } from './control.ts';
 import { noteError } from './errorLog.ts';
@@ -75,6 +76,8 @@ export async function buildApp(
     control?: Control;
     setupCode?: string;
     showResetWindow?: () => void;
+    /** a test double for the starter */
+    autostart?: Autostart;
     /** test doubles and the starter's channel for the update function (ADR 0011) */
     updates?: Partial<Pick<UpdateDeps, 'fetch' | 'now' | 'signalStarter' | 'installed' | 'product'>>;
   } = {},
@@ -129,7 +132,9 @@ export async function buildApp(
   registerViewRoutes(app, db);
   registerReviewRoutes(app, db);
   registerPreferenceRoutes(app, db);
-  registerOperationRoutes(app, db, cfg);
+  // the starter lies next to the app folder in the installed Windows app
+  const starter = cfg.deployment === 'windows' ? join(ROOT, '..', `${PRODUCT.exeName}.exe`) : undefined;
+  registerOperationRoutes(app, db, cfg, opts.autostart ?? (starter ? windowsAutostart(starter) : undefined));
   registerReportRoutes(app, db, cfg);
   registerRestoreRoutes(app, db, cfg);
   registerControlRoute(app, opts.control);
@@ -140,8 +145,7 @@ export async function buildApp(
     // product.json is the one source; its key roles are checked when a manifest is verified (release.ts)
     product: PRODUCT as UpdateProduct,
     db,
-    // the starter lies next to the app folder in the installed Windows app
-    vault: cfg.deployment === 'windows' ? windowsVault(join(ROOT, '..', `${PRODUCT.exeName}.exe`)) : undefined,
+    vault: starter ? windowsVault(starter) : undefined,
     ...opts.updates,
   });
   updates.tidy();

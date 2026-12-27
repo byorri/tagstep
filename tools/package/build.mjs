@@ -144,8 +144,7 @@ run(CSC, [
   '-r:System.Drawing.dll',
   '-r:System.Management.dll',
   '-r:System.Security.dll',
-  join(ROOT, 'tools', 'package', 'launcher', 'Starter.cs'),
-  join(ROOT, 'tools', 'package', 'launcher', 'PasswordDialog.cs'),
+  ...['Starter.cs', 'PasswordDialog.cs', 'Autostart.cs'].map((f) => join(ROOT, 'tools', 'package', 'launcher', f)),
   gen,
 ]);
 rmSync(gen);

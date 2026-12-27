@@ -3138,6 +3138,55 @@ await step('Übersicht, Themen, Einstellungen öffnen ohne Fehler', async () => 
 });
 
 await step(
+  'Autostart der Windows-App: schalten, von Windows ausgeschaltet, von einem anderen Gerät nur ansehen',
+  async () => {
+    const section = page.getByRole('region', { name: 'Windows-App' });
+    await page.goto(BASE + '/#/einstellungen');
+    await page.getByRole('region', { name: 'Zugang und Sicherheit' }).waitFor();
+    await page.getByRole('region', { name: 'Version und Updates' }).getByText('Entwicklungskopie').waitFor();
+    assert((await section.count()) === 0, 'der Bereich gehört nur zur Windows-App');
+
+    // the same page as the Windows app would show it
+    let info = { state: 'aus', canChange: true };
+    await page.route('**/api/status', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), deployment: 'windows' } });
+    });
+    await page.route('**/api/autostart', (route) => {
+      if (route.request().method() === 'PUT') info.state = route.request().postDataJSON().on ? 'ein' : 'aus';
+      return route.fulfill({ json: info });
+    });
+    await page.reload();
+    const box = section.getByRole('checkbox', { name: 'Beim Anmelden an Windows starten' });
+    await section.getByText('Zurzeit ausgeschaltet.').waitFor();
+    assert(!(await box.isChecked()), 'Haken trotz ausgeschaltetem Autostart');
+    await box.click(); // the tick waits for the answer, so not check()
+    await section.getByText('Zurzeit eingeschaltet.').waitFor();
+    await shot('21-autostart');
+
+    // somebody turns it off in the settings of Windows and comes back to the page
+    info = { state: 'gesperrt', canChange: true };
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await section.getByText('In Windows ausgeschaltet.').waitFor();
+    assert((await box.count()) === 0, 'Schalter, der nichts bewirken kann');
+    await shot('21-autostart-gesperrt');
+
+    info = { state: 'ein', canChange: false };
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await section.getByText('Ändern geht nur an dem PC').waitFor();
+    assert((await box.isChecked()) && (await box.isDisabled()), 'an einem anderen Gerät nur ansehen');
+
+    await page.route('**/api/autostart', (route) =>
+      route.fulfill({ status: 409, json: { error: 'Der Autostart ließ sich nicht feststellen: Zugriff verweigert' } }),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await section.getByRole('alert').getByText('Zugriff verweigert').waitFor();
+    await page.unroute('**/api/autostart');
+    await page.unroute('**/api/status');
+  },
+);
+
+await step(
   'Über Tagstep: Sprung aus der Liste, Links, Lizenztexte erreichbar; die Arbeitsfläche ohne Marke',
   async () => {
     await page.goto(BASE + '/#/einstellungen');
@@ -3644,10 +3693,10 @@ await step('Passwort vergessen: Hinweis auf dem Handy, neues am Rechner, Ungesen
 
 await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service Worker)', async () => {
   // a failed request is expected only where a step cuts the connection, provokes a conflict or a missing folder,
-  // plays an older app or types a wrong password
+  // plays an older app, types a wrong password or has Windows refuse a change
   const expected = (e) =>
     (/Failed to load resource|net::ERR/.test(e.text) &&
-      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen)/.test(
+      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen|Autostart)/.test(
         e.step,
       )) ||
     // broken on purpose; React repeats what stopped the page

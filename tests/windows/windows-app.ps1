@@ -1,9 +1,10 @@
-﻿# Password reset in the Windows app (ADR 0018), on a real desktop: the starter is compiled like in build.mjs and runs
-# with a data folder, port and app id of its own, so an installed Tagstep is not touched. The window is filled in
+﻿# What the Windows app does with Windows, on a real desktop: password reset (ADR 0018) and start with Windows (ADR 0019).
+# The starter is compiled like in build.mjs and runs with a name, data folder, port and app id of its own, so an
+# installed Tagstep and its shortcuts are not touched. The window is filled in
 # through window messages and the console through its input buffer: no key goes to another window, and the pictures show
 # only the window itself. Needs Node.js 24 and a built web app (npm ci, npm run build).
 #
-#   powershell -ExecutionPolicy Bypass -File tests\windows\passwort-fenster.ps1 [-Out <folder>] [-Stay] [-SecondAccount]
+#   powershell -ExecutionPolicy Bypass -File tests\windows\windows-app.ps1 [-Out <folder>] [-Stay] [-SecondAccount]
 #
 # -Stay opens the app afterwards with the invented day of e2e/seed.ts, for trying it out by hand, and waits for Enter,
 # also when a check has failed.
@@ -25,8 +26,9 @@ $node = Join-Path $stage 'runtime\node.exe'
 $script = Join-Path $stage 'app\scripts\passwort.ts'
 $old = 'erstes-Passwort-123'
 $new = "Gr$([char]0xFC)$([char]0xDF)e $([char]0x43F)$([char]0x430)$([char]0x440)$([char]0x43E)$([char]0x43B)$([char]0x44C) $([char]::ConvertFromUtf32(0x1F511)) 456"
+$startup = Join-Path ([Environment]::GetFolderPath('Startup')) "$id.lnk"
+$switches = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'
 $fails = 0
-
 
 function Test-Step([string]$name, [scriptblock]$test) {
   try {
@@ -63,13 +65,30 @@ function Invoke-Api([string]$method, [string]$path, $body, $web) {
   }
 }
 function Get-LoginStatus([string]$password, $web) { (Invoke-Api POST '/api/login' @{ password = $password } $web).status }
-function Start-App {
-  $script:app = Start-Process $exe '--hintergrund' -PassThru
+function Start-App([string]$shortcut) {
+  if ($shortcut) {
+    Start-Process $shortcut
+    $script:app = Wait-For { Get-Process LernPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1 }
+    if (-not $app) { throw 'Die Verknüpfung startet nichts.' }
+  } else { $script:app = Start-Process $exe '--hintergrund' -PassThru }
   if (-not (Wait-For { (Get-Port) -gt 0 -and (Invoke-Api GET '/api/health').status -eq 200 } 60)) { throw 'Der Server meldet sich nicht.' }
 }
 function Stop-App {
   $p = Start-Process $exe '--beenden' -PassThru -Wait
   $p.ExitCode -eq 0 -and $app.WaitForExit(30000)
+}
+
+# ---- start with Windows: what the app says, and the switch Windows itself has for it (Settings > Apps > Startup) ----
+function Get-Autostart { (Invoke-Api GET '/api/autostart' $null $web).json.state }
+function Set-Autostart([bool]$on) { (Invoke-Api PUT '/api/autostart' @{ on = $on } $web).json.state }
+function Get-Shortcut { (New-Object -ComObject WScript.Shell).CreateShortcut($startup) }
+function Set-WindowsSwitch([byte]$first) {
+  if (-not (Test-Path $switches)) { New-Item $switches -Force | Out-Null }
+  New-ItemProperty $switches "$id.lnk" -PropertyType Binary -Value ([byte[]](@($first) + @(0) * 11)) -Force | Out-Null
+}
+function Get-WindowsSwitch {
+  $v = (Get-ItemProperty $switches -ErrorAction SilentlyContinue)."$id.lnk"
+  if ($v) { [BitConverter]::ToString($v) } else { 'nicht gesetzt' }
 }
 
 # ---- the window ----
@@ -123,7 +142,7 @@ public static class Fenster {
   }
 }
 '@
-function Get-Dialogs { , [Fenster]::Dialogs($app.Id, 'Tagstep') }
+function Get-Dialogs { , [Fenster]::Dialogs($app.Id, $id) }
 function Save-Window([string]$name) {
   try { [Fenster]::Save((Get-Dialogs)[0], "$Out\$name.png") } catch { Write-Host "        kein Bild $name : $($_.Exception.Message)" }
 }
@@ -208,14 +227,15 @@ try {
   Push-Location "$stage\app"
   cmd /c 'npm ci --omit=dev --ignore-scripts --no-audit --no-fund 2>&1' | Out-Host
   Pop-Location
-  [IO.File]::WriteAllText("$work\ProductInfo.cs", "static class ProductInfo { public const string Name = `"Tagstep`", Version = `"Test`", AppId = `"$id`", DataFolder = `"$id`"; }")
+  [IO.File]::WriteAllText("$work\ProductInfo.cs", "static class ProductInfo { public const string Name = `"$id`", Version = `"Test`", AppId = `"$id`", DataFolder = `"$id`"; }")
   $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
   [IO.File]::WriteAllText("$work\Konsole.cs", $consoleSource)
   & $csc -nologo -target:winexe "-out:$work\Konsole.exe" "$work\Konsole.cs" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Das Hilfsprogramm für die Konsole lässt sich nicht übersetzen.' }
   & $csc -nologo -warnaserror+ -target:winexe -optimize+ "-out:$exe" "-win32icon:$root\tools\package\launcher\tagstep.ico" `
     -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Security.dll `
-    "$root\tools\package\launcher\Starter.cs" "$root\tools\package\launcher\PasswordDialog.cs" "$work\ProductInfo.cs" | Out-Host
+    "$root\tools\package\launcher\Starter.cs" "$root\tools\package\launcher\PasswordDialog.cs" `
+    "$root\tools\package\launcher\Autostart.cs" "$work\ProductInfo.cs" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Der Starter lässt sich nicht übersetzen.' }
 
   Start-App
@@ -295,6 +315,24 @@ try {
     }
   }
 
+  Test-Step 'Autostart: zuerst aus' { (Get-Autostart) -eq 'aus' }
+  Test-Step 'Einschalten legt die Verknüpfung an, die im Hintergrund startet' {
+    (Set-Autostart $true) -eq 'ein' -and (Get-Autostart) -eq 'ein' -and
+    (Get-Shortcut).TargetPath -eq $exe -and (Get-Shortcut).Arguments -eq '--hintergrund'
+  }
+  Test-Step 'In Windows ausgeschaltet: Tagstep zeigt es und schaltet es nicht wieder ein' {
+    Set-WindowsSwitch 3
+    (Get-Autostart) -eq 'gesperrt' -and (Set-Autostart $true) -eq 'gesperrt' -and (Get-WindowsSwitch).StartsWith('03')
+  }
+  Test-Step 'In Windows wieder eingeschaltet' { Set-WindowsSwitch 2; (Get-Autostart) -eq 'ein' }
+  Test-Step 'Ausschalten entfernt die Verknüpfung' { (Set-Autostart $false) -eq 'aus' -and -not (Test-Path $startup) }
+  Test-Step 'Eine gleichnamige Verknüpfung zu einem anderen Programm zählt nicht' {
+    $other = Get-Shortcut
+    $other.TargetPath = "$env:SystemRoot\notepad.exe"
+    $other.Save()
+    (Get-Autostart) -eq 'aus' -and (Set-Autostart $true) -eq 'ein' -and (Get-Shortcut).TargetPath -eq $exe
+  }
+
   Test-Step 'Beenden' { Stop-App }
   # the source installation: the same program in a console window, here with the server stopped
   Test-Step 'passwort-lernpilot.cmd bei beendetem Server: verdeckte Eingabe in der Konsole' {
@@ -310,7 +348,7 @@ try {
       $console.WaitForExit(10000)
     } finally { Stop-Console $console }
   }
-  Start-App
+  Start-App $startup # what Windows does when somebody signs in
   Test-Step 'Nach dem nächsten Start gilt das Passwort aus der Konsole' {
     (Get-LoginStatus 'konsole-Passwort-1' $web) -eq 200 -and ((Invoke-Api GET '/api/days/2026-12-15' $null $web).json | ConvertTo-Json -Depth 20) -eq $before
   }
@@ -334,6 +372,8 @@ try {
   if ($app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
   Start-Sleep 1
   Copy-Item "$data\logs\server.log" "$Out\server.log" -ErrorAction SilentlyContinue
+  Remove-Item $startup -Force -ErrorAction SilentlyContinue
+  Remove-ItemProperty $switches "$id.lnk" -ErrorAction SilentlyContinue
   Remove-Item $work, $data -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host "FERTIG, Fehler: $fails"

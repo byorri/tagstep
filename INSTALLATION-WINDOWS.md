@@ -44,7 +44,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
    [Docker Desktop](INSTALLATION-DOCKER.md#windows-pc-mit-docker-desktop) ist auf echten PCs noch ungeprüft. Ob die Funktion bei dir an ist, siehst
    du unter *Windows-Sicherheit → App- & Browsersteuerung → Intelligente App-Steuerung* (nur ansehen, nichts ändern).
 4. Das Setup fragt nur, ob es eine Desktop-Verknüpfung (empfohlen) und einen Autostart (optional) anlegen soll.
-   Installiert wird in deinen Benutzerordner.
+   Installiert wird in deinen Benutzerordner. Den Autostart kannst du später jederzeit ändern ([Autostart](#autostart)).
 5. Am Ende „Tagstep jetzt starten“ angehakt lassen.
 
 ## Erster Start
@@ -63,6 +63,14 @@ Rechtsklick darauf:
 
 Das Fenster zu schließen beendet Tagstep nicht. Es läuft im Infobereich weiter, bis du **Beenden** wählst oder
 dich abmeldest. Läuft Tagstep schon, öffnet ein zweiter Klick auf die Verknüpfung nur das Fenster.
+
+## Autostart
+
+Unter *Einstellungen → Windows-App* legst du fest, ob Tagstep beim Anmelden an Windows im Hintergrund startet. Es öffnet sich dabei kein
+Fenster, nur das Symbol im Infobereich erscheint. Ändern lässt es sich nur an dem PC, auf dem Tagstep läuft.
+
+Steht dort **In Windows ausgeschaltet**, wurde Tagstep in Windows selbst abgestellt. Einschalten geht dann nur dort:
+*Windows-Einstellungen → Apps → Autostart*.
 
 ## Wo liegt was?
 

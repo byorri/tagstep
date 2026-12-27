@@ -6,6 +6,7 @@
 //   LernPilot.exe --beenden     ask a running starter to stop the server and quit (used by setup and uninstall)
 //   LernPilot.exe --schuetzen   protect stdin with Windows data protection (DPAPI) and write it to stdout;
 //                 --entschuetzen gives it back, to the same Windows user only (used by the server, windowsVault.ts)
+//   LernPilot.exe --autostart   say whether it starts with Windows, -ein and -aus change it (Autostart.cs)
 //
 // The server (runtime\node.exe app\server\main.ts) runs without a window, bound to a job object that ends it with
 // the starter. Its output goes to <data>\logs\server.log.
@@ -43,6 +44,7 @@ static class Starter
     {
         string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
         if (mode == "--schuetzen" || mode == "--entschuetzen") return Dpapi(mode == "--schuetzen");
+        if (mode == "--autostart" || mode == "--autostart-ein" || mode == "--autostart-aus") return Autostart.Run(mode);
         bool created;
         using (var mutex = new Mutex(true, @"Local\" + ProductInfo.AppId + "-starter", out created))
         {

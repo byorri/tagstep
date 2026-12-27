@@ -11,6 +11,8 @@ Neu:
   Gerät aus geht es absichtlich nicht.
 - **Letzte Änderung des Passworts:** Unter *Einstellungen → Zugang und Sicherheit* steht, wann das Passwort zuletzt geändert wurde und
   ob es am Rechner zurückgesetzt wurde.
+- **Autostart in den Einstellungen:** In der Windows-App schaltest du unter *Einstellungen → Windows-App* ein und aus, ob Tagstep beim
+  Anmelden an Windows startet. Dort steht der tatsächliche Stand, auch wenn der Autostart in Windows selbst ausgeschaltet ist.
 
 Behoben:
 - **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.

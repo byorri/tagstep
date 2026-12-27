@@ -68,6 +68,12 @@ Type: filesandordirs; Name: "{app}\\LIZENZEN"
 Type: files; Name: "{userprograms}\\LernPilot.lnk"
 Type: files; Name: "{userdesktop}\\LernPilot.lnk"
 Type: files; Name: "{userstartup}\\LernPilot.lnk"
+; run by hand over an installation with the start switched off on the page of the tasks
+Type: files; Name: "{userstartup}\\{#AppName}.lnk"; Tasks: not autostart; Check: not WizardSilent
+
+[UninstallDelete]
+; the app can make this shortcut too (Autostart.cs)
+Type: files; Name: "{userstartup}\\{#AppName}.lnk"
 
 [Files]
 Source: "${stage}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -75,7 +81,7 @@ Source: "${stage}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs 
 [Icons]
 Name: "{userprograms}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"
 Name: "{userdesktop}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"; Tasks: desktopicon
-Name: "{userstartup}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"; Parameters: "--hintergrund"; Tasks: autostart
+Name: "{userstartup}\\{#AppName}"; Filename: "{app}\\{#ExeName}"; IconFilename: "{app}\\tagstep.ico"; Parameters: "--hintergrund"; Tasks: autostart; Check: AutostartWanted
 
 [Run]
 Filename: "{app}\\{#ExeName}"; Description: "{#AppName} jetzt starten"; Flags: nowait postinstall skipifsilent
@@ -84,15 +90,38 @@ Filename: "{app}\\{#ExeName}"; Flags: nowait; Check: Neustart
 
 [Code]
 var
-  UpdateDone: Boolean;
+  UpdateDone, TasksSeen, HadAutostart: Boolean;
 
 function Neustart: Boolean;
 begin
   Result := Pos('/NEUSTART', Uppercase(GetCmdTail)) > 0;
 end;
 
+// under the name of today or the one from before the rename
+function HasAutostart: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{userstartup}\\{#AppName}.lnk')) or FileExists(ExpandConstant('{userstartup}\\LernPilot.lnk'));
+end;
+
+// Setup remembers the tasks of the last time, but the start with Windows can be switched in the app as well: an update
+// from the app leaves it as it is
+function AutostartWanted: Boolean;
+begin
+  Result := not Neustart or HadAutostart;
+end;
+
+// ... and a setup run by hand shows what holds now
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpSelectTasks) or TasksSeen or WizardSilent then exit;
+  TasksSeen := True;
+  if not FileExists(ExpandConstant('{app}\\{#ExeName}')) then exit;
+  if HasAutostart then WizardSelectTasks('autostart') else WizardSelectTasks('!autostart');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then HadAutostart := HasAutostart; // before the old shortcuts go
   if CurStep = ssPostInstall then UpdateDone := True;
 end;
 

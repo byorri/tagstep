@@ -115,7 +115,7 @@ Login
 Test-Step 'Wiederherstellen des Stands vor dem Update' { $restoreCode -eq 0 -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 
 # 5a forgotten password (ADR 0018): the packaged program next to the running server, called like the starter's window does.
-# The window itself: tests\windows\passwort-fenster.ps1
+# The window itself: tests\windows\windows-app.ps1
 $env:LERNPILOT_HOME = $data
 $password = 'beta-test-neu-456'
 $password | & "$prog\runtime\node.exe" "$prog\app\scripts\passwort.ts" --stdin | Out-Null
@@ -245,6 +245,10 @@ Test-Step 'Deinstallation (Exit 0): App beendet, Programm und Verknüpfungen weg
 Test-Step 'Deinstallation: Daten bleiben' { (Test-Path "$data\lernpilot.db") -and @(Get-ChildItem "$data\backups\db").Count -ge 2 }
 Test-Step 'Neuinstallation mit Autostart (Exit 0)' { (Install $New 'desktopicon,autostart') -eq 0 }
 Test-Step 'Autostart-Verknüpfung mit --hintergrund' { (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
+# switched in the app (ADR 0019); an update from the app runs with /NEUSTART and leaves it as it is
+function Update-Silent { (Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NEUSTART' -Wait -PassThru).ExitCode }
+Test-Step 'In der App ausgeschaltet, nach einem Update weiter aus' { (& $exe --autostart-aus | Out-String) -eq 'aus' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop' }
+Test-Step 'In der App eingeschaltet, nach einem Update weiter an' { (& $exe --autostart-ein | Out-String) -eq 'ein' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login

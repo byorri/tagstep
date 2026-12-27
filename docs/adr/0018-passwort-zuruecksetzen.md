@@ -45,4 +45,4 @@ Volume, ohne Compose `docker run --volumes-from`. Beides steht in der [Anleitung
   Passwort an die Dateien, die unverschlüsselt sind.
 - Der Weg von Hand (neuer Datenordner, letzte Sicherung) bleibt als Notfalllösung dokumentiert.
 - Geprüft in `tests/passwort.test.ts`, im Browser (`e2e/run.mjs`), im Container (`docker/test-docker.sh`) und auf einem echten
-  Windows-Desktop (`tests/windows/passwort-fenster.ps1`).
+  Windows-Desktop (`tests/windows/windows-app.ps1`).
