@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { closeSandbox, sandboxes, withSpace } from '../platz.mjs';
+import { closeSandbox, noteSandbox, sandboxes, withSpace } from '../platz.mjs';
 import { setupScript } from '../setup-script.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -24,10 +24,10 @@ const out = join(release, 'sandbox', 'out');
 const change = process.argv[2] === '--kanalwechsel' ? process.argv.slice(3) : undefined;
 if (change && change.length < 2) throw new Error('--kanalwechsel <altes Setup> <neues Setup> [Ordner des Manifests]');
 if (sandboxes().length) throw new Error('Es läuft schon eine Windows-Sandbox; erst schließen');
-await withSpace(3, closeSandbox);
+await withSpace(3);
 for (const signal of ['SIGINT', 'SIGHUP']) {
-  process.on(signal, () => {
-    closeSandbox();
+  process.on(signal, async () => {
+    await closeSandbox();
     process.exit(130);
   });
 }
@@ -66,6 +66,7 @@ ${readOnly.map(([host, box]) => `    <MappedFolder><HostFolder>${host}</HostFold
 </Configuration>
 `,
 );
+noteSandbox();
 // explorer.exe returns 1 even when it opened the file
 try {
   execFileSync('explorer.exe', [wsb]);
@@ -77,7 +78,9 @@ console.log(`Sandbox gestartet; Ergebnis in ${report}`);
 for (const since = Date.now(); !sandboxes().length; await sleep(1000)) {
   if (Date.now() - since > 180_000) throw new Error('die Sandbox erscheint nach drei Minuten nicht in „wsb list“');
 }
-while (sandboxes().length) await sleep(5000);
+const [own] = sandboxes();
+noteSandbox(own);
+while (sandboxes().includes(own)) await sleep(5000);
 const end = existsSync(report) ? /^.*(?:FERTIG|ABBRUCH).*$/m.exec(readFileSync(report, 'utf8'))?.[0] : undefined;
 console.log(end ?? 'Sandbox geschlossen, ohne dass der Test zu Ende war');
 process.exit(/FERTIG, Fehler: 0\s*$/.test(end ?? '') ? 0 : 1);

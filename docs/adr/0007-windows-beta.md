@@ -88,7 +88,7 @@ Electron und Tauri wären eine teilweise Neuentwicklung ohne Gewinn für die Nut
 Läuft das Systemlaufwerk voll, löscht Windows seine Schattenkopien und damit die Wiederherstellungspunkte und Vorgängerversionen. Schon ab 20 GB freiem Platz abwärts entfernt es ältere Stände. Alle Skripte mit hohem Platzbedarf (Windows- und Docker-Bau, Update-Testpakete, Tests in der Windows-Sandbox) laufen deshalb unter `tools/package/platz.mjs`:
 
 - Ein Lauf startet nur, wenn sein Bedarf zusätzlich zu 30 GB Reserve frei ist, und nur einer zur selben Zeit.
-- Der freie Platz wird jede Sekunde gemessen. Ist die Reserve angebrochen, endet der Lauf samt WSL und Sandbox.
+- Der freie Platz wird jede Sekunde gemessen. Ist die Reserve angebrochen, endet der Lauf: seine Prozesse unter Windows und in WSL und die Sandbox, die er geöffnet hat. Andere Prozesse, andere Sandboxen und WSL selbst laufen weiter. Unter Windows zählt dafür neben der Nummer des Elternprozesses auch die Startzeit, weil Windows Nummern neu vergibt; `taskkill /T` träfe sonst im Einzelfall Fremdes.
 - Hat Windows währenddessen trotzdem Schattenkopien gelöscht, etwa wegen ihrer Obergrenze, steht das am Ende in der Ausgabe.
 - Andere schwere Befehle laufen ebenso: `node tools/package/platz.mjs <GB> <Befehl>`.
 

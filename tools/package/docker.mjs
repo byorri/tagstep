@@ -3,12 +3,12 @@
 // saved as lernpilot-<version>-<arch>.tar for `docker load`. Each image's /app is copied out and privacy-checked like
 // the Windows package. Appends the archives to <folder>/SHA256SUMS when that exists (written by build.mjs).
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sumsFor } from '../release/lib.mjs';
 import { buildBaseSources, nodeLicence } from './basis-quellen.mjs';
-import { stopWsl, withSpace } from './platz.mjs';
+import { withSpace } from './platz.mjs';
 import { scan } from './privacy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,18 +26,13 @@ const toWsl = (p) => wsl('wslpath', '-a', p.replace(/\\/g, '/')).trim();
 
 if (run('git', ['status', '--porcelain']).trim()) throw new Error('nicht eingecheckte oder neue Dateien; erst committen');
 const commit = run('git', ['rev-parse', 'HEAD']).trim();
-await withSpace(5, () => {
-  stopWsl();
-  // the build folder of the stopped run
-  for (const f of existsSync(OUT) ? readdirSync(OUT) : []) {
-    if (f.startsWith('docker-build-')) rmSync(join(OUT, f), { recursive: true, force: true, maxRetries: 5 });
-  }
-});
+const workOf = (id) => join(OUT, `docker-build-${id}`);
+const id = await withSpace(5, (stopped) => rmSync(workOf(stopped), { recursive: true, force: true, maxRetries: 5 }));
 mkdirSync(OUT, { recursive: true });
 // inside the output folder, not %TEMP%: WSL must see the files (no per-app redirection of AppData)
-const work = mkdtempSync(join(OUT, 'docker-build-'));
+const work = workOf(id);
 const ctx = join(work, 'ctx');
-mkdirSync(ctx);
+mkdirSync(ctx, { recursive: true });
 run('git', ['archive', '--format=tar', '-o', join(work, 'src.tar'), 'HEAD']);
 // Windows' own tar: the one of Git Bash reads C: as a remote host
 run(join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', join(work, 'src.tar'), '-C', ctx]);
