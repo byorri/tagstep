@@ -92,7 +92,31 @@ const PAGES = [
     },
     after: (page) => page.unroute('**/api/days/2026-11-12'),
   },
+  // the sign-in page after "Passwort vergessen?": the longest help (Docker) and the hint of the Windows app
+  {
+    name: 'passwort-docker',
+    hash: '#/',
+    open: (page) => forgotPassword(page, { deployment: 'docker', resetWindow: false }),
+    after: (page) => page.unroute('**/api/session').then(() => page.reload()),
+  },
+  {
+    name: 'passwort-fenster',
+    hash: '#/',
+    open: (page) => forgotPassword(page, { deployment: 'windows', resetWindow: true }),
+    after: (page) => page.unroute('**/api/session').then(() => page.reload()),
+  },
 ];
+/** the page as a signed-out device sees it; the session itself stays */
+async function forgotPassword(page, how) {
+  const session = { authenticated: false, setupNeeded: false, version: '0.0.0', ...how };
+  await page.route('**/api/session', (route) => route.fulfill({ json: session }));
+  await page.route('**/api/password/window', (route) => route.fulfill({ status: 202, json: { ok: true } }), {
+    times: 1,
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Passwort vergessen?' }).click();
+  await page.locator('.lp-login__steps, .lp-login [role="status"]').first().waitFor();
+}
 const THEMES = ['dunkel', 'hell'];
 /** opened over the day page; `open` runs in the page */
 const DIALOGS = [

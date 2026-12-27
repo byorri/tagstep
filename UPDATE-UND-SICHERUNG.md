@@ -145,33 +145,43 @@ Datenbank und startet neu. Der ersetzte Stand bleibt auch hier als Sicherheitsko
 Passwort setzen. Erst danach die Sicherungsdatei wie oben wiederherstellen. Das Passwort der neuen Installation gilt weiter;
 die Sicherung bringt nur die Inhalte mit.
 
-## Passwort vergessen (Windows-App)
+## Passwort vergessen
 
-In der App lässt sich das Passwort noch nicht zurücksetzen, ein einfacher Weg ist geplant. Bis dahin ist dies die
-Notfalllösung: Mit einem frischen Datenordner und deiner letzten Sicherung kommst du wieder an deine Einträge.
+Ein neues Passwort legst du direkt am PC fest, auf dem Tagstep läuft, angemeldet mit deinem Windows-Konto. Das alte brauchst du
+dafür nicht.
 
-> **Achtung, möglicher Datenverlust:** Du bekommst den Stand der letzten Sicherung zurück. Alles, was du danach geschrieben oder
-> eingefügt hast, fehlt. Tagstep sichert jede Stunde und beim Beenden. Beendest du es wie in Schritt 1, fehlt normalerweise nichts.
-> Mehr kann fehlen, wenn Tagstep oder der PC abgestürzt ist, wenn die letzten Sicherungen fehlgeschlagen sind oder wenn das Fenster
-> zuletzt nur „lokal gespeichert“ anzeigte.
+1. Auf der Anmeldeseite **Passwort vergessen?** wählen. Oder: Rechtsklick auf das Tagstep-Symbol im Infobereich →
+   **Passwort zurücksetzen …**. Dafür muss kein Fenster von Tagstep offen sein.
+2. Im Fenster **Neues Passwort festlegen** das neue Passwort zweimal eingeben und **Passwort ändern** wählen.
+3. Mit dem neuen Passwort anmelden.
 
-1. Tagstep über das Symbol im Infobereich **Beenden**. Dabei legt es noch eine Sicherung an, wenn sich etwas geändert hat. Läuft
-   Tagstep gerade nicht, starte es vorher einmal, auch ohne dich anzumelden. So ist auch nach einem Absturz der letzte Stand gesichert.
+Einträge, Bilder, Versionen und Sicherungen bleiben unverändert. Alle Geräte werden abgemeldet und melden sich mit dem neuen
+Passwort wieder an. Was ein Gerät noch nicht gesendet hat, bleibt dort und wird nach der Anmeldung gesendet. Unter *Einstellungen →
+Zugang und Sicherheit* steht danach, wann das Passwort am Rechner zurückgesetzt wurde.
+
+Vom Handy oder von einem anderen Rechner aus geht das absichtlich nicht. Öffnet sich das Fenster, ohne dass du es wolltest, wähle
+**Abbrechen**. Das bisherige Passwort bleibt gültig.
+
+### Notfalllösung von Hand
+
+Nur falls der Weg oben nicht geht, zum Beispiel weil die Datenbank beschädigt ist. Du beginnst mit einem frischen Datenordner und holst
+deine letzte Sicherung zurück.
+
+> **Möglicher Datenverlust:** Was nach der letzten Sicherung geschrieben oder eingefügt wurde, fehlt. Tagstep sichert jede Stunde und
+> beim Beenden. Mehr kann fehlen, wenn Tagstep oder der PC abgestürzt ist, wenn die letzten Sicherungen fehlgeschlagen sind oder wenn
+> das Fenster zuletzt nur „lokal gespeichert“ anzeigte.
+
+1. Tagstep über das Symbol im Infobereich **Beenden**. Dabei legt es noch eine Sicherung an, wenn sich etwas geändert hat. Läuft es
+   gerade nicht, starte es vorher einmal, auch ohne dich anzumelden.
 2. Im Explorer oben in die Adresszeile `%LOCALAPPDATA%` eingeben und Enter drücken. Den Ordner `LernPilotApp` in
    `LernPilotApp-alt` umbenennen.
-3. Tagstep über die Verknüpfung starten und ein neues Passwort festlegen. Es ist noch leer. Mach erst danach mit der Sicherung
-   weiter.
-4. Rechtsklick auf das Symbol im Infobereich → **Sicherung wiederherstellen …**. Im Fenster oben in die Adresszeile
-   `%LOCALAPPDATA%\LernPilotApp-alt\backups\db` eingeben und Enter drücken. Die Datei mit dem neuesten Änderungsdatum
-   wählen und bestätigen. Das Datum zeigt, bis wann deine Einträge gesichert sind.
-5. Danach sind die gesicherten Einträge und Bilder wieder da, und das neue Passwort gilt. Vergleiche die letzten
-   Tage. Weitere Sicherungsziele trägst du unter *Einstellungen → Daten und Sicherung* neu ein.
+3. Tagstep starten. Es ist noch leer. Zuerst ein neues Passwort festlegen.
+4. Rechtsklick auf das Symbol im Infobereich → **Sicherung wiederherstellen …** und im Ordner
+   `%LOCALAPPDATA%\LernPilotApp-alt\backups\db` die Datei mit dem neuesten Änderungsdatum wählen.
+5. Die letzten Tage vergleichen und weitere Sicherungsziele unter *Einstellungen → Daten und Sicherung* neu eintragen.
 
-**Zurück zum alten Stand**, wenn etwas nicht klappt: Tagstep beenden, den neuen Ordner `LernPilotApp` in `LernPilotApp-neu`
-umbenennen und `LernPilotApp-alt` wieder in `LernPilotApp`. Der alte Ordner wird auf diesem Weg nicht verändert.
+**Zurück zum alten Stand:** Tagstep beenden, den neuen Ordner `LernPilotApp` in `LernPilotApp-neu` umbenennen und `LernPilotApp-alt`
+wieder in `LernPilotApp`.
 
-Behalte `LernPilotApp-alt`, bis du alles kontrolliert hast. Fehlt etwas, liegt es vielleicht noch dort. Lösche den Ordner dann
-nicht und melde dich wie in [FEEDBACK.md](FEEDBACK.md) beschrieben. Er enthält deine Einträge unverschlüsselt.
-
-Wer sich an deinem Windows-Konto anmelden kann, kommt auf diesem Weg auch ohne Passwort an die Einträge. Den Schutz der
-Dateien übernimmt dein Windows-Konto, nicht Tagstep.
+Der alte Ordner bleibt unverändert. Behalte ihn, bis du alles kontrolliert hast. Fehlt etwas, melde dich wie in
+[FEEDBACK.md](FEEDBACK.md) beschrieben, bevor du ihn löschst. Er enthält deine Einträge unverschlüsselt.

@@ -1,0 +1,338 @@
+﻿# Password reset in the Windows app (ADR 0018), on a real desktop: the starter is compiled like in build.mjs and runs
+# with a data folder, port and app id of its own, so an installed Tagstep is not touched. The window is filled in
+# through window messages and the console through its input buffer: no key goes to another window, and the pictures show
+# only the window itself. Needs Node.js 24 and a built web app (npm ci, npm run build).
+#
+#   powershell -ExecutionPolicy Bypass -File tests\windows\passwort-fenster.ps1 [-Out <folder>] [-Stay] [-SecondAccount]
+#
+# -Stay opens the app afterwards with the invented day of e2e/seed.ts, for trying it out by hand, and waits for Enter,
+# also when a check has failed.
+# -SecondAccount also tries it from another Windows account. It creates that account and removes it again, which needs
+# administrator rights: only for a throwaway machine (CI).
+param([string]$Out = "$PSScriptRoot\..\..\test-results\windows", [switch]$Stay, [switch]$SecondAccount)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+Start-Transcript "$Out\ergebnis.txt" -Force | Out-Null
+$id = 'TagstepPruefung-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$work = Join-Path $temp $id
+$stage = Join-Path $work 'Tagstep'
+$data = Join-Path $env:LOCALAPPDATA $id
+$exe = Join-Path $stage 'LernPilot.exe'
+$node = Join-Path $stage 'runtime\node.exe'
+$script = Join-Path $stage 'app\scripts\passwort.ts'
+$old = 'erstes-Passwort-123'
+$new = "Gr$([char]0xFC)$([char]0xDF)e $([char]0x43F)$([char]0x430)$([char]0x440)$([char]0x43E)$([char]0x43B)$([char]0x44C) $([char]::ConvertFromUtf32(0x1F511)) 456"
+$fails = 0
+
+
+function Test-Step([string]$name, [scriptblock]$test) {
+  try {
+    $r = & $test
+    if ($r) { Write-Host "OK      $name" } else { $script:fails++; Write-Host "FEHLER  $name" }
+  } catch { $script:fails++; Write-Host "FEHLER  $name : $($_.Exception.Message)" }
+}
+function Wait-For([scriptblock]$test, [int]$seconds = 20) {
+  $end = (Get-Date).AddSeconds($seconds)
+  do {
+    $r = & $test
+    if ($r) { return $r }
+    Start-Sleep -Milliseconds 200
+  } while ((Get-Date) -lt $end)
+  $null
+}
+# ---- requests as the page in the browser sends them ----
+function Get-Port { if (Test-Path "$data\config.json") { [int](Get-Content "$data\config.json" -Raw | ConvertFrom-Json).port } else { 0 } }
+function Invoke-Api([string]$method, [string]$path, $body, $web) {
+  $port = Get-Port
+  $p = @{ Uri = "http://localhost:$port$path"; Method = $method; UseBasicParsing = $true; Headers = @{ Origin = "http://localhost:$port" } }
+  # without a body PowerShell 5.1 would send a form, which the server does not take
+  if ($null -eq $body -and $method -ne 'GET') { $body = @{} }
+  if ($null -ne $body) {
+    $p.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $body -Depth 20 -Compress))
+    $p.ContentType = 'application/json; charset=utf-8'
+  }
+  if ($web) { $p.WebSession = $web }
+  try {
+    $r = Invoke-WebRequest @p
+    [pscustomobject]@{ status = [int]$r.StatusCode; json = ($r.Content | ConvertFrom-Json) }
+  } catch [System.Net.WebException] {
+    [pscustomobject]@{ status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }; json = $null }
+  }
+}
+function Get-LoginStatus([string]$password, $web) { (Invoke-Api POST '/api/login' @{ password = $password } $web).status }
+function Start-App {
+  $script:app = Start-Process $exe '--hintergrund' -PassThru
+  if (-not (Wait-For { (Get-Port) -gt 0 -and (Invoke-Api GET '/api/health').status -eq 200 } 60)) { throw 'Der Server meldet sich nicht.' }
+}
+function Stop-App {
+  $p = Start-Process $exe '--beenden' -PassThru -Wait
+  $p.ExitCode -eq 0 -and $app.WaitForExit(30000)
+}
+
+# ---- the window ----
+# Window messages instead of UI Automation, which found the window from Windows PowerShell 5.1, but none of its controls.
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
+public static class Fenster {
+  delegate bool Visit(IntPtr window, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Visit f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Visit f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect r);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  static string Kind(IntPtr window) { var s = new StringBuilder(256); GetClassName(window, s, s.Capacity); return s.ToString().ToUpperInvariant(); }
+  public static string Text(IntPtr window) { var s = new StringBuilder(1024); SendMessage(window, 0x000D, (IntPtr)s.Capacity, s); return s.ToString(); } // WM_GETTEXT
+  public static IntPtr[] Dialogs(int process, string title) {
+    var all = new List<IntPtr>();
+    EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w) && Text(w) == title) all.Add(w); return true; }, IntPtr.Zero);
+    return all.ToArray();
+  }
+  // kind: EDIT, BUTTON or STATIC, a part of the class name of a WinForms control
+  public static IntPtr[] Parts(IntPtr dialog, string kind) {
+    var all = new List<IntPtr>();
+    EnumChildWindows(dialog, (w, l) => { if (IsWindowVisible(w) && Kind(w).Contains("." + kind + ".")) all.Add(w); return true; }, IntPtr.Zero);
+    return all.ToArray();
+  }
+  public static bool Hidden(IntPtr edit) { return (GetWindowLong(edit, -16) & 0x20) != 0; } // ES_PASSWORD
+  public static void Fill(IntPtr edit, string text) { SendMessage(edit, 0x000C, IntPtr.Zero, text); } // WM_SETTEXT
+  public static void Click(IntPtr button) { PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); } // BM_CLICK
+  // the window draws itself, so nothing else of the screen gets into the picture, whatever the scaling
+  public static void Save(IntPtr window, string file) {
+    IntPtr before = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(window));
+    try {
+      Rect r; GetWindowRect(window, out r);
+      using (var picture = new Bitmap(r.right - r.left, r.bottom - r.top)) {
+        using (var g = Graphics.FromImage(picture)) { IntPtr dc = g.GetHdc(); PrintWindow(window, dc, 2); g.ReleaseHdc(dc); }
+        picture.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+      }
+    } finally { SetThreadDpiAwarenessContext(before); }
+  }
+}
+'@
+function Get-Dialogs { , [Fenster]::Dialogs($app.Id, 'Tagstep') }
+function Save-Window([string]$name) {
+  try { [Fenster]::Save((Get-Dialogs)[0], "$Out\$name.png") } catch { Write-Host "        kein Bild $name : $($_.Exception.Message)" }
+}
+function Get-Parts([string]$kind) { foreach ($d in (Get-Dialogs)) { [Fenster]::Parts($d, $kind) } }
+function Test-Text([string]$text) {
+  if (Wait-For { Get-Parts 'STATIC' | Where-Object { [Fenster]::Text($_).Contains($text) } }) { return $true }
+  $seen = foreach ($k in 'STATIC', 'EDIT', 'BUTTON') { "$k $(@(Get-Parts $k | ForEach-Object { [Fenster]::Text($_) }) -join ' / ')" }
+  Write-Host "        nicht gefunden: $text. Fenster: $((Get-Dialogs).Count), darin: $($seen -join '; ')"
+  $false
+}
+function Push-Button([string]$name) {
+  $b = Wait-For { Get-Parts 'BUTTON' | Where-Object { [Fenster]::Text($_) -eq $name } | Select-Object -First 1 }
+  if (-not $b) { throw "Schaltfläche fehlt: $name" }
+  [Fenster]::Click($b)
+}
+function Set-Fields([string[]]$values) {
+  $boxes = @(Wait-For { Get-Parts 'EDIT' })
+  if ($boxes.Count -ne $values.Count) { throw "$($boxes.Count) Eingabefelder statt $($values.Count)" }
+  for ($i = 0; $i -lt $values.Count; $i++) { [Fenster]::Fill($boxes[$i], $values[$i]) }
+}
+
+# ---- a console window: waits for a prompt, types one line and hands back what is on the screen ----
+$consoleSource = @'
+using System; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+static class Konsole {
+  [StructLayout(LayoutKind.Explicit, Size = 20)] struct Key { [FieldOffset(0)] public ushort type; [FieldOffset(4)] public int down; [FieldOffset(8)] public ushort repeat; [FieldOffset(10)] public ushort key; [FieldOffset(12)] public ushort scan; [FieldOffset(14)] public ushort sign; [FieldOffset(16)] public uint state; }
+  [StructLayout(LayoutKind.Sequential)] struct Info { public short width, height, x, y; public ushort attributes; public short left, top, right, bottom, maxWidth, maxHeight; }
+  [DllImport("kernel32.dll")] static extern bool FreeConsole();
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteConsoleInputW(IntPtr console, Key[] keys, uint count, out uint written);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetConsoleScreenBufferInfo(IntPtr console, out Info info);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ReadConsoleOutputCharacterW(IntPtr console, [Out] char[] text, uint count, int position, out uint read);
+  static IntPtr Open(string name) { return CreateFileW(name, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); }
+  static string Screen() {
+    IntPtr h = Open("CONOUT$"); Info i; uint n; var all = new StringBuilder();
+    if (!GetConsoleScreenBufferInfo(h, out i)) throw new Exception("CONOUT$ " + Marshal.GetLastWin32Error());
+    for (int y = 0; y <= i.y; y++) { var line = new char[i.width]; ReadConsoleOutputCharacterW(h, line, (uint)i.width, y << 16, out n); all.AppendLine(new string(line, 0, (int)n).TrimEnd()); }
+    return all.ToString();
+  }
+  static int Main(string[] a) { // process id, file for the screen, prompt, line to type
+    FreeConsole();
+    for (int i = 0; !AttachConsole(uint.Parse(a[0])); i++) { // a new console takes a moment
+      if (i == 100) { File.WriteAllText(a[1], "AttachConsole " + Marshal.GetLastWin32Error()); return 2; }
+      Thread.Sleep(200);
+    }
+    for (int i = 0; !Screen().TrimEnd().Contains(a[2]); i++) { if (i == 100) { File.WriteAllText(a[1], Screen()); return 3; } Thread.Sleep(200); }
+    Thread.Sleep(300);
+    IntPtr h = Open("CONIN$");
+    foreach (char c in a[3] + "\r") {
+      var k = new Key[2]; uint n;
+      for (int d = 0; d < 2; d++) { k[d].type = 1; k[d].down = 1 - d; k[d].repeat = 1; k[d].sign = c; if (c == '\r') { k[d].key = 0x0D; k[d].scan = 0x1C; } }
+      if (!WriteConsoleInputW(h, k, 2, out n)) return 4;
+      Thread.Sleep(20);
+    }
+    File.WriteAllText(a[1], Screen());
+    return 0;
+  }
+}
+'@
+function Type-Line($process, [string]$prompt, [string]$line) {
+  $p = Start-Process "$work\Konsole.exe" "$($process.Id) `"$work\konsole.txt`" `"$prompt`" `"$line`"" -PassThru -Wait
+  $screen = if (Test-Path "$work\konsole.txt") { [IO.File]::ReadAllText("$work\konsole.txt") } else { '' }
+  if ($p.ExitCode -ne 0) { throw "Konsole: Ende $($p.ExitCode), auf dem Bildschirm: $screen" }
+  $screen
+}
+# ends this cmd.exe and what it started, so that no window is left waiting for a password
+function Stop-Console($process) {
+  if ($process.HasExited) { return }
+  $own = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id)" | ForEach-Object { $_.ProcessId })
+  $process.Kill()
+  $own | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+}
+
+try {
+  Write-Host "Programm: $stage, Daten: $data"
+  New-Item -ItemType Directory -Force "$stage\runtime", "$stage\app\scripts" | Out-Null
+  Copy-Item (Get-Command node).Source $node
+  foreach ($d in 'server', 'shared', 'dist') { Copy-Item "$root\$d" "$stage\app\$d" -Recurse }
+  Copy-Item "$root\scripts\passwort.ts", "$root\scripts\restore.ts" "$stage\app\scripts"
+  Copy-Item "$root\package.json", "$root\package-lock.json", "$root\product.json" "$stage\app"
+  Push-Location "$stage\app"
+  cmd /c 'npm ci --omit=dev --ignore-scripts --no-audit --no-fund 2>&1' | Out-Host
+  Pop-Location
+  [IO.File]::WriteAllText("$work\ProductInfo.cs", "static class ProductInfo { public const string Name = `"Tagstep`", Version = `"Test`", AppId = `"$id`", DataFolder = `"$id`"; }")
+  $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  [IO.File]::WriteAllText("$work\Konsole.cs", $consoleSource)
+  & $csc -nologo -target:winexe "-out:$work\Konsole.exe" "$work\Konsole.cs" | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'Das Hilfsprogramm für die Konsole lässt sich nicht übersetzen.' }
+  & $csc -nologo -warnaserror+ -target:winexe -optimize+ "-out:$exe" "-win32icon:$root\tools\package\launcher\tagstep.ico" `
+    -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Security.dll `
+    "$root\tools\package\launcher\Starter.cs" "$root\tools\package\launcher\PasswordDialog.cs" "$work\ProductInfo.cs" | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'Der Starter lässt sich nicht übersetzen.' }
+
+  Start-App
+  $web = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+  Test-Step 'Einrichten und einen Tag speichern' {
+    $code = [regex]::Match([IO.File]::ReadAllText("$data\einrichtungscode.txt"), '[A-Z2-9]{4}(-[A-Z2-9]{4}){2}').Value
+    $text = @{ type = 'text'; text = 'Eintrag vor dem Zurücksetzen'; styles = @{} }
+    $doc = @(@{ id = 'b1'; type = 'paragraph'; props = @{}; content = @($text); children = @() })
+    (Invoke-Api POST '/api/setup' @{ password = $old; code = $code } $web).status -eq 200 -and
+    (Invoke-Api PUT '/api/days/2026-12-15' @{ format = 4; baseRevision = 0; doc = $doc; meta = @{} } $web).status -eq 200
+  }
+  $before = (Invoke-Api GET '/api/days/2026-12-15' $null $web).json | ConvertTo-Json -Depth 20
+
+  Test-Step 'Die Anmeldeseite an diesem PC kann das Fenster anfordern' { (Invoke-Api GET '/api/session').json.resetWindow -eq $true }
+  Test-Step 'Das Fenster geht auf' { (Invoke-Api POST '/api/password/window').status -eq 202 -and (Test-Text 'Neues Passwort festlegen') }
+  Save-Window '1-fenster'
+  Test-Step 'Eine zweite Anfrage öffnet kein zweites' {
+    (Invoke-Api POST '/api/password/window').status -eq 202 -and (Start-Sleep 1) -eq $null -and (Get-Dialogs).Count -eq 1
+  }
+  Test-Step 'Die Felder zeigen das Passwort nicht' { @(Get-Parts 'EDIT' | Where-Object { [Fenster]::Hidden($_) }).Count -eq 2 }
+  Test-Step 'Zu kurz' { Set-Fields 'kurz', 'kurz'; Push-Button 'Passwort ändern'; Test-Text 'mindestens 8 Zeichen.' }
+  Test-Step 'Nicht gleich' { Set-Fields $new, $old; Push-Button 'Passwort ändern'; Test-Text 'stimmen nicht überein' }
+  Save-Window '2-ungleich'
+  Test-Step 'Abbrechen ändert nichts' {
+    Push-Button 'Abbrechen'
+    (Wait-For { (Get-Dialogs).Count -eq 0 }) -and (Get-LoginStatus $old) -eq 200 -and (Invoke-Api GET '/api/status' $null $web).status -eq 200
+  }
+
+  Test-Step 'Neues Passwort mit Umlauten, kyrillischen Zeichen und Emoji' {
+    Invoke-Api POST '/api/password/window' | Out-Null
+    Set-Fields $new, $new
+    Push-Button 'Passwort ändern'
+    Test-Text 'Alle Geräte wurden abgemeldet'
+  }
+  Save-Window '3-geaendert'
+  Test-Step 'Zur Anmeldung schließt das Fenster' { Push-Button 'Zur Anmeldung'; Wait-For { (Get-Dialogs).Count -eq 0 } }
+  Test-Step 'Alle bisherigen Sitzungen sind ungültig' { (Invoke-Api GET '/api/status' $null $web).status -eq 401 }
+  Test-Step 'Das alte Passwort gilt nicht mehr, das neue sofort' { (Get-LoginStatus $old) -eq 401 -and (Get-LoginStatus $new $web) -eq 200 }
+  Test-Step 'Der Eintrag ist unverändert' { ((Invoke-Api GET '/api/days/2026-12-15' $null $web).json | ConvertTo-Json -Depth 20) -eq $before }
+  Test-Step 'Die Einstellungen nennen die Änderung am Rechner' { (Invoke-Api GET '/api/status' $null $web).json.passwordChange.origin -eq 'rechner' }
+  Test-Step 'Im Protokoll steht kein Passwort' {
+    $log = [IO.File]::ReadAllText("$data\logs\server.log")
+    $log.Contains('LERNPILOT_PASSWORT') -and -not $log.Contains($new) -and -not $log.Contains($old)
+  }
+
+  if ($SecondAccount) {
+    $account = 'tagstep-' + $id.Substring($id.Length - 8)
+    $secret = ConvertTo-SecureString ('Aa1!' + [Guid]::NewGuid().ToString('N')) -AsPlainText -Force
+    New-LocalUser $account -Password $secret -AccountNeverExpires | Out-Null
+    try {
+      $shared = Join-Path $work 'zweites-konto'
+      New-Item -ItemType Directory $shared | Out-Null
+      icacls $shared /grant "${account}:(OI)(CI)M" | Out-Null
+      icacls $stage /grant "${account}:(OI)(CI)RX" /T /Q | Out-Null
+      $run = {
+        param([string]$name, $credential)
+        $cmd = "@echo off`r`nset LERNPILOT_HOME=$data`r`ncd /d $stage\app`r`necho anderes-Passwort-789| `"$node`" `"$script`" --stdin > `"$shared\$name.txt`" 2>&1`r`necho Ende %errorlevel%>> `"$shared\$name.txt`"`r`n"
+        [IO.File]::WriteAllText("$shared\$name.cmd", $cmd, [Text.Encoding]::ASCII)
+        $p = @{ FilePath = 'cmd.exe'; ArgumentList = '/c', "$shared\$name.cmd"; WorkingDirectory = $shared; Wait = $true; WindowStyle = 'Hidden' }
+        if ($credential) { $p.Credential = $credential; $p.LoadUserProfile = $true }
+        Start-Process @p
+        $text = [IO.File]::ReadAllText("$shared\$name.txt")
+        Write-Host "        $name : $($text.Trim() -replace '\s+', ' ')"
+        $text
+      }
+      $other = New-Object System.Management.Automation.PSCredential ".\$account", $secret
+      Test-Step 'Ein anderes Windows-Konto ohne Rechte am Datenordner kann das Passwort nicht zurücksetzen' {
+        (& $run 'ohne-Rechte' $other) -match 'Ende 1' -and (Get-LoginStatus $new) -eq 200
+      }
+      icacls $data /grant "${account}:(OI)(CI)RX" /T /Q | Out-Null
+      Test-Step 'Auch nicht, wenn es die Daten lesen darf' { (& $run 'nur-lesen' $other) -match 'nicht ändern[\s\S]*Ende 1' -and (Get-LoginStatus $new) -eq 200 }
+      icacls $data /remove:g $account /T /Q | Out-Null
+      Test-Step 'Gegenprobe: derselbe Aufruf mit dem eigenen Konto geht' { (& $run 'eigenes-Konto' $null) -match 'Ende 0' -and (Get-LoginStatus 'anderes-Passwort-789' $web) -eq 200 }
+    } finally {
+      Remove-LocalUser $account
+    }
+  }
+
+  Test-Step 'Beenden' { Stop-App }
+  # the source installation: the same program in a console window, here with the server stopped
+  Test-Step 'passwort-lernpilot.cmd bei beendetem Server: verdeckte Eingabe in der Konsole' {
+    $env:LERNPILOT_HOME = $data
+    $console = Start-Process cmd.exe '/c', "`"$root\passwort-lernpilot.cmd`"" -PassThru
+    Remove-Item Env:LERNPILOT_HOME
+    try {
+      Type-Line $console 'Neues Passwort (' 'konsole-Passwort-1' | Out-Null
+      Type-Line $console 'Passwort wiederholen' 'konsole-Passwort-1' | Out-Null
+      $screen = Type-Line $console '. . .' '' # the pause, in every language of Windows
+      Write-Host ($screen -replace '(?m)^', '        ')
+      $screen.Contains('Jetzt im Browser neu anmelden') -and -not $screen.Contains('konsole-Passwort') -and
+      $console.WaitForExit(10000)
+    } finally { Stop-Console $console }
+  }
+  Start-App
+  Test-Step 'Nach dem nächsten Start gilt das Passwort aus der Konsole' {
+    (Get-LoginStatus 'konsole-Passwort-1' $web) -eq 200 -and ((Invoke-Api GET '/api/days/2026-12-15' $null $web).json | ConvertTo-Json -Depth 20) -eq $before
+  }
+  Test-Step 'Beenden mit offenem Fenster' { Invoke-Api POST '/api/password/window' | Out-Null; (Test-Text 'Neues Passwort festlegen') -and (Stop-App) }
+
+  if ($Stay) {
+    if (-not $app.HasExited) { Stop-App | Out-Null }
+    $env:LERNPILOT_HOME = $data
+    & $node "$root\e2e\seed.ts" | Out-Host
+    Remove-Item Env:LERNPILOT_HOME
+    $app = Start-Process $exe -PassThru
+    Write-Host "`nTagstep öffnet sich jetzt zum Ausprobieren, mit einem erfundenen Tag (14.12.2026)."
+    Write-Host 'Auf der Anmeldeseite „Passwort vergessen?“ anklicken und ein beliebiges neues Passwort festlegen.'
+    Read-Host 'Wenn du fertig bist, hier Enter drücken. Dann wird das Test-Tagstep entfernt' | Out-Null
+    if (-not $app.HasExited) { Stop-App | Out-Null }
+  }
+} catch {
+  $fails++
+  Write-Host "ABBRUCH Zeile $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+} finally {
+  if ($app -and -not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+  Start-Sleep 1
+  Copy-Item "$data\logs\server.log" "$Out\server.log" -ErrorAction SilentlyContinue
+  Remove-Item $work, $data -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host "FERTIG, Fehler: $fails"
+Stop-Transcript | Out-Null
+if ($fails) { exit 1 }

@@ -111,6 +111,7 @@ mit denselben Variablen.
 | `npm run e2e:updates` | Update-Ablauf im Browser mit nachgebildetem GitHub |
 | `npm run e2e:layout -- <Adresse> <Ordner> --assert` | Layout und Barrierefreiheit in acht Fenstergrößen, hell und dunkel |
 | `npm run restore -- "<Sicherungsordner>"` | Sicherung zurückspielen, Tagstep vorher beenden |
+| `npm run passwort` | Neues Passwort festlegen, wenn das alte vergessen ist |
 
 - [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md): Aufbau, Datenhaltung, Sicherheit und Entscheidungen
 - [CODE_GUIDELINES.md](CODE_GUIDELINES.md): Regeln für Code, Gestaltung und Tests

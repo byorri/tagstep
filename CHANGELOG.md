@@ -2,6 +2,19 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.9] – in Vorbereitung
+
+Neu:
+- **Passwort vergessen:** Ein neues Passwort lässt sich jetzt direkt an dem Rechner festlegen, auf dem Tagstep läuft. In der Windows-App
+  über „Passwort vergessen?“ auf der Anmeldeseite oder über das Symbol im Infobereich, bei Docker und beim Start aus dem Quellcode mit
+  einem Befehl. Einträge, Bilder, Versionen und Sicherungen bleiben unverändert, alle Geräte melden sich danach neu an. Von einem anderen
+  Gerät aus geht es absichtlich nicht.
+- **Letzte Änderung des Passworts:** Unter *Einstellungen → Zugang und Sicherheit* steht, wann das Passwort zuletzt geändert wurde und
+  ob es am Rechner zurückgesetzt wurde.
+
+Behoben:
+- **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
+
 ## [0.7.0-beta.8] – 2026-12-27
 
 Sicherheit:

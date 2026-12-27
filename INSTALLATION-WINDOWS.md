@@ -57,6 +57,7 @@ Rechtsklick darauf:
 
 - **Tagstep öffnen:** öffnet das Fenster wieder. Ein Doppelklick auf das Symbol tut dasselbe.
 - **Sicherung wiederherstellen …:** siehe `UPDATE-UND-SICHERUNG.md`.
+- **Passwort zurücksetzen …:** legt ein neues Passwort fest, wenn du das alte vergessen hast.
 - **Datenordner öffnen:** zeigt, wo deine Daten liegen.
 - **Beenden:** beendet Tagstep vollständig (vorher wird gesichert).
 
@@ -85,7 +86,8 @@ Installation wieder verwendet.
   (`%LOCALAPPDATA%\LernPilotApp\logs\server.log`). Melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben,
   mit der Meldung im Wortlaut. Das Protokoll bitte nicht anhängen: Es enthält keine Einträge, aber vielleicht Ordnerpfade und
   Rechnernamen.
-- Passwort vergessen: [so kommst du wieder an deine Einträge](UPDATE-UND-SICHERUNG.md#passwort-vergessen-windows-app).
+- Passwort vergessen: Auf der Anmeldeseite **Passwort vergessen?** wählen oder Rechtsklick auf das Tagstep-Symbol im
+  Infobereich → **Passwort zurücksetzen …**. Mehr dazu unter [Passwort vergessen](UPDATE-UND-SICHERUNG.md#passwort-vergessen).
 - „Der Server hat sich nach 90 Sekunden nicht gemeldet“ nach einem Update:
   [das liegt an einer sehr großen Datenbank](UPDATE-UND-SICHERUNG.md#wenn-der-erste-start-zu-lange-dauert).
 - Das Fenster ist leer oder hängt: Tagstep über das Symbol **Beenden** und neu starten.

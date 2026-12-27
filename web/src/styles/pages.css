@@ -667,6 +667,33 @@
 .lp-login__card h1 {
   margin: 0;
 }
+.lp-login__card h1:focus {
+  outline: none;
+}
+.lp-login__card > :is(p, .lp-banner) {
+  margin: 0;
+}
+.lp-login__forgot {
+  justify-self: center;
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-text);
+  font-size: var(--text-md);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.lp-login__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.lp-login__steps .lp-update__cmd {
+  margin: var(--space-2) 0;
+}
 
 /* ---------- review cards ---------- */
 .lp-review__filters {

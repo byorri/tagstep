@@ -20,7 +20,7 @@ import { registerPreferenceRoutes } from './routes/preferences.ts';
 import { registerReportRoutes } from './routes/report.ts';
 import { registerRestoreRoutes } from './routes/restore.ts';
 import { registerReviewRoutes } from './routes/review.ts';
-import { registerSessionRoutes } from './routes/session.ts';
+import { RESET_WINDOW_ROUTE, registerSessionRoutes } from './routes/session.ts';
 import { registerUpdateRoutes } from './routes/updates.ts';
 import { registerViewRoutes } from './routes/views.ts';
 import { hostAllowed, normalizeHost, sameSite } from './security.ts';
@@ -41,8 +41,17 @@ const UPLOAD_TYPES = [
 ];
 
 /** Route patterns reachable without a session. Everything else needs one (fail closed). '/*' is the static web app (dist/). */
-// the stop route checks its own token (server/control.ts)
-const PUBLIC_ROUTES = new Set(['/api/session', '/api/login', '/api/setup', '/api/health', CONTROL_ROUTE, '/', '/*']);
+// the stop route checks its own token (server/control.ts); the window route takes no password (routes/session.ts)
+const PUBLIC_ROUTES = new Set([
+  '/api/session',
+  '/api/login',
+  '/api/setup',
+  '/api/health',
+  CONTROL_ROUTE,
+  RESET_WINDOW_ROUTE,
+  '/',
+  '/*',
+]);
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -65,6 +74,7 @@ export async function buildApp(
     logger?: boolean;
     control?: Control;
     setupCode?: string;
+    showResetWindow?: () => void;
     /** test doubles and the starter's channel for the update function (ADR 0011) */
     updates?: Partial<Pick<UpdateDeps, 'fetch' | 'now' | 'signalStarter' | 'installed' | 'product'>>;
   } = {},
@@ -109,7 +119,11 @@ export async function buildApp(
     reply.code(code).send({ error: code >= 500 ? 'Interner Fehler' : err.message });
   });
 
-  registerSessionRoutes(app, db, opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined);
+  registerSessionRoutes(app, db, {
+    deployment: cfg.deployment,
+    setup: opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined,
+    showResetWindow: opts.showResetWindow,
+  });
   registerDayRoutes(app, db);
   registerFileRoutes(app, db, cfg.home);
   registerViewRoutes(app, db);

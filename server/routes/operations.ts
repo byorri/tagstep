@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { today } from '../../shared/calendar.ts';
+import { passwordChange } from '../auth.ts';
 import { backupStatus, runBackups } from '../backup.ts';
 import { checkBackupTarget, sameDrive, saveBackupTargets } from '../backupTargets.ts';
 import type { Config } from '../config.ts';
@@ -23,6 +24,7 @@ export function registerOperationRoutes(app: FastifyInstance, db: DatabaseSync, 
     targetsFromEnv: cfg.targetsFromEnv,
     deployment: cfg.deployment,
     lastRestore: lastRestore(db),
+    passwordChange: passwordChange(db),
   }));
 
   app.post('/api/backups/run', async () =>

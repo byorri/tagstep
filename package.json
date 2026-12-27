@@ -17,6 +17,7 @@
     "e2e": "node e2e/run.mjs",
     "beispieldaten": "node e2e/seed.ts",
     "restore": "node scripts/restore.ts",
+    "passwort": "node scripts/passwort.ts",
     "rueckweg-0.3": "node scripts/rueckweg-0.3.ts",
     "rueckweg-0.4": "node scripts/rueckweg-0.4.ts",
     "rueckweg-0.5": "node scripts/rueckweg-0.5.ts",

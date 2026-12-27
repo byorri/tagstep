@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { APP_NAME } from '../../../shared/product.ts';
 import { api } from '../api.ts';
 import { ByorriLink } from '../components/ByorriLink.tsx';
+import { PasswordHelp } from './PasswordHelp.tsx';
+
+type Session = { setupNeeded: boolean; deployment?: string; resetWindow?: boolean };
 
 // The Windows app comes here with the setup code behind the #, so that nobody has to type it (server/setupCode.ts).
 const codeFromApp = () => /^#einrichtung=([A-Z0-9-]+)$/.exec(location.hash)?.[1] ?? '';
 
-export function LoginView({ session, onDone }: { session: { setupNeeded: boolean }; onDone: () => void }) {
+export function LoginView({ session, onDone }: { session: Session; onDone: () => void }) {
   const setup = session.setupNeeded;
   const [code, setCode] = useState(codeFromApp);
   const [typed, setTyped] = useState(!code);
@@ -15,6 +18,7 @@ export function LoginView({ session, onDone }: { session: { setupNeeded: boolean
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgotten, setForgotten] = useState<'help' | 'window' | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,6 +39,27 @@ export function LoginView({ session, onDone }: { session: { setupNeeded: boolean
       setBusy(false);
     }
   };
+
+  // in the Windows app a window of its own takes the new password; everywhere else this page only says how
+  const forgot = async () => {
+    setErr('');
+    setForgotten(null);
+    if (!session.resetWindow) return setForgotten('help');
+    try {
+      await api('/api/password/window', { method: 'POST' });
+      setForgotten('window');
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  if (forgotten === 'help')
+    return (
+      <main className="lp-login">
+        <PasswordHelp deployment={session.deployment} onBack={() => setForgotten(null)} />
+        <ByorriLink />
+      </main>
+    );
 
   return (
     <main className="lp-login">
@@ -103,6 +128,17 @@ export function LoginView({ session, onDone }: { session: { setupNeeded: boolean
         <button type="submit" className="lp-btn lp-btn--primary" disabled={busy}>
           {setup ? 'Passwort festlegen' : 'Anmelden'}
         </button>
+        {!setup && (
+          <button type="button" className="lp-login__forgot" onClick={forgot}>
+            Passwort vergessen?
+          </button>
+        )}
+        {forgotten === 'window' && (
+          <p className="lp-banner" data-tone="info" role="status">
+            Auf dem Desktop ist ein Fenster für das neue Passwort offen. Nicht zu sehen? Rechtsklick auf das {APP_NAME}
+            -Symbol neben der Uhr, dann „Passwort zurücksetzen …“.
+          </p>
+        )}
       </form>
       <ByorriLink />
     </main>

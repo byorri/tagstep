@@ -9,6 +9,7 @@
 !shared/
 !web/
 !scripts/restore.ts
+!scripts/passwort.ts
 !scripts/healthcheck.mjs
 !tools/licenses.ts
 !tools/shiki-notices.ts

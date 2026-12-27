@@ -3586,12 +3586,68 @@ await step(
   },
 );
 
+// last of the steps with notes: it changes the password and signs every device out
+await step('Passwort vergessen: Hinweis auf dem Handy, neues am Rechner, Ungesendetes kommt an', async () => {
+  const D = '2026-11-24'; // a day no other step writes to
+  const newPassword = 'e2e-neues-passwort';
+  const b = await chromium.launch(browserOpts);
+  const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+  const phone = await (await b.newContext({ ...iphone })).newPage();
+  await watch(phone);
+  await phone.goto(BASE);
+  await phone.getByRole('button', { name: 'Passwort vergessen?' }).tap();
+  await phone.getByRole('heading', { name: 'Passwort zurücksetzen' }).waitFor();
+  await phone.getByText('passwort-lernpilot.cmd').waitFor();
+  assert((await phone.locator('input').count()) === 0, 'der Hinweis fragt nach einer Eingabe');
+  await phone.evaluate(AXE);
+  const axe = await phone.evaluate(async () =>
+    (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(
+      (v) => `${v.id} ${v.nodes[0]?.target}`,
+    ),
+  );
+  assert(axe.length === 0, 'axe: ' + axe.join('; '));
+  await shot('31-passwort-vergessen-handy', phone);
+  await phone.getByRole('button', { name: 'Zurück zur Anmeldung' }).tap();
+  await phone.getByLabel('Passwort').waitFor();
+  await b.close();
+
+  await page.goto(`${BASE}/#/tag/${D}`);
+  await editor().click();
+  await page.keyboard.type('Vorher gespeichert.', { delay: 5 });
+  await waitSaved();
+  await ctx.setOffline(true);
+  await page.keyboard.type(' Ohne Verbindung geschrieben.', { delay: 5 });
+  await page.waitForTimeout(500);
+  const reset = spawnSync(process.execPath, ['scripts/passwort.ts', '--stdin'], {
+    cwd: ROOT,
+    env,
+    input: newPassword,
+    encoding: 'utf8',
+  });
+  assert(reset.status === 0, reset.stderr);
+  await ctx.setOffline(false);
+  const password = page.getByLabel('Passwort');
+  await password.waitFor({ timeout: 40_000 });
+  await password.fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await page.getByText('Passwort falsch').waitFor();
+  await password.fill(newPassword);
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await editor().getByText('Vorher gespeichert. Ohne Verbindung geschrieben.').waitFor();
+  await waitSaved(page, 15_000);
+  const saved = docText((await serverDay(D)).doc);
+  assert(saved.includes('Vorher gespeichert. Ohne Verbindung geschrieben.'), 'auf dem Server fehlt Text: ' + saved);
+  await page.goto(BASE + '/#/einstellungen');
+  await page.getByText('am Rechner zurückgesetzt').scrollIntoViewIfNeeded();
+  await shot('32-passwort-zurueckgesetzt');
+});
+
 await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service Worker)', async () => {
   // a failed request is expected only where a step cuts the connection, provokes a conflict or a missing folder,
   // plays an older app or types a wrong password
   const expected = (e) =>
     (/Failed to load resource|net::ERR/.test(e.text) &&
-      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei)/.test(
+      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen)/.test(
         e.step,
       )) ||
     // broken on purpose; React repeats what stopped the page

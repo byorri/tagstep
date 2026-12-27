@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { APP_NAME } from '../../../shared/product.ts';
 import { api } from '../api.ts';
 import { Icon } from '../components/Icon.tsx';
+import { fmtMoment } from '../lib/dates.ts';
 import { type ThemeSetting, WIDTH_LABELS, type WidthSetting } from '../lib/theme.ts';
 import { CodeLanguageSettings } from './CodeLanguageSettings.tsx';
 import { AboutSection } from './settings/AboutSection.tsx';
@@ -138,6 +139,7 @@ export function SettingsView({
 
           <SettingsSection id="einst-zugang" title="Zugang und Sicherheit" scope="Gilt für alle Geräte.">
             <Setting label="Passwort">
+              {status?.passwordChange && <PasswordChange {...status.passwordChange} />}
               {pwOpen ? (
                 <form onSubmit={changePw} className="lp-form">
                   <label>
@@ -220,5 +222,16 @@ export function SettingsView({
         </div>
       </div>
     </div>
+  );
+}
+
+/** A reset at the computer is the one change that needed no password, so it says what that means. */
+function PasswordChange({ at, origin }: NonNullable<Status['passwordChange']>) {
+  if (origin !== 'rechner') return <p>Zuletzt geändert: {fmtMoment(at)}.</p>;
+  return (
+    <p>
+      Zuletzt geändert: {fmtMoment(at)}, <strong>am Rechner zurückgesetzt</strong>. Warst du das nicht? Dann hatte
+      jemand Zugriff auf den Rechner, auf dem {APP_NAME} läuft.
+    </p>
   );
 }

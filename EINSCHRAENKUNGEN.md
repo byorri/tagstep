@@ -58,10 +58,9 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
   letzte Wiederherstellung zurücknehmen. Ältere Zwischenstände liegen als Sicherheitskopie im Sicherungsordner.
 - **Docker im Heimnetz ohne HTTPS:** Screenshots einfügen und Arbeiten ohne Verbindung gehen nur über `localhost`,
   über HTTPS oder über Tailscale. Das ist eine Vorgabe der Browser.
-- **Passwort vergessen:** In der App lässt es sich noch nicht zurücksetzen, und die Anmeldeseite nennt noch keinen Weg. Ein
-  einfacher Weg in der App ist geplant. Bis dahin gibt es eine Notfalllösung von Hand: Du kommst über deine letzte Sicherung
-  wieder an die Einträge, **was du danach geschrieben hast, kann fehlen**. Für die Windows-App steht sie in
-  [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md#passwort-vergessen-windows-app), für Docker melde dich wie in [FEEDBACK.md](FEEDBACK.md) beschrieben, bitte ohne Passwort und ohne Daten.
+- **Passwort vergessen:** Zurücksetzen lässt es sich nur an dem Rechner, auf dem Tagstep läuft, nicht vom Handy oder
+  Laptop aus. So geht es: [Passwort vergessen](UPDATE-UND-SICHERUNG.md#passwort-vergessen), für Docker
+  [hier](INSTALLATION-DOCKER.md#passwort-vergessen). Einträge und Bilder bleiben dabei unverändert.
 - **Nicht verschlüsselt:** Einträge, Bilder und Sicherungen liegen unverschlüsselt auf deinem Rechner bzw. Sicherungsziel.
   Das Passwort schützt den Zugang über den Browser, nicht die Dateien. Den Schutz der Dateien übernimmt dein
   Windows-Konto. Ein USB-Stick als Sicherungsziel sollte deshalb nicht herumliegen. Das gilt auch für die

@@ -13,6 +13,9 @@
 // Updates (ADR 0011): the server announces a downloaded, verified setup with a line LERNPILOT_UPDATE {...}. The
 // starter checks the SHA-256 itself again, keeps the file locked against changes until Windows has started it, and
 // runs the setup outside the job object, after the server has stopped.
+//
+// Forgotten password (ADR 0018): the line LERNPILOT_PASSWORT only opens the window (PasswordDialog.cs). What is typed
+// there goes to app\scripts\passwort.ts through its standard input, never into a command line or the log.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -33,7 +36,6 @@ static class Starter
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductInfo.DataFolder);
     static readonly string LogDir = Path.Combine(DataHome, "logs");
     internal static readonly string UpdatesDir = Path.Combine(DataHome, "updates");
-    static readonly string NodeExe = Path.Combine(BaseDir, @"runtime\node.exe");
     static readonly string AppDir = Path.Combine(BaseDir, "app");
 
     [STAThread]
@@ -188,6 +190,60 @@ static class Starter
         return null;
     }
 
+    // ---- programs of the app on the packaged Node.js -----------------------------------------------------------
+    /// <summary>A TypeScript file below app\ on the data of this user, without a window, its output readable here.</summary>
+    internal static ProcessStartInfo NodeProgram(string script, string arguments)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(BaseDir, @"runtime\node.exe"),
+            ("\"" + Path.Combine(AppDir, script) + "\" " + arguments).TrimEnd());
+        psi.WorkingDirectory = AppDir;
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        psi.StandardOutputEncoding = Encoding.UTF8;
+        psi.StandardErrorEncoding = Encoding.UTF8;
+        psi.EnvironmentVariables["LERNPILOT_HOME"] = DataHome;
+        psi.EnvironmentVariables.Remove("NODE_OPTIONS"); // nothing from outside changes how it runs
+        return psi;
+    }
+
+    /// <summary>Sets a new password next to the running server; null when it holds, else what to tell the user.</summary>
+    internal static string ChangePassword(string password)
+    {
+        try
+        {
+            var psi = NodeProgram(@"scripts\passwort.ts", "--stdin");
+            psi.RedirectStandardInput = true;
+            using (var p = Process.Start(psi))
+            {
+                p.StandardOutput.ReadToEndAsync(); // only so that the pipe never fills up
+                var errors = p.StandardError.ReadToEndAsync();
+                try
+                {
+                    // as bytes: the writer of the process would use the code page of the console
+                    byte[] line = Encoding.UTF8.GetBytes(password + "\n");
+                    p.StandardInput.BaseStream.Write(line, 0, line.Length);
+                    p.StandardInput.Close();
+                }
+                catch (IOException) { } // it ended before reading, for example without access to the data, and says why
+                if (!p.WaitForExit(30000))
+                {
+                    p.Kill();
+                    return "Das hat zu lange gedauert. Bitte zuerst prüfen, ob die Anmeldung mit dem neuen Passwort schon geht. Sonst gilt das bisherige weiter.";
+                }
+                if (p.ExitCode == 0) return null;
+                string problem = errors.Result.Trim();
+                Log("Passwort nicht geändert: " + problem);
+                return problem.Length > 0 ? problem : "Das Passwort ließ sich nicht ändern (Code " + p.ExitCode + ").";
+            }
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            return "Die Laufzeit fehlt oder lässt sich nicht starten (" + e.Message + "). Bitte " + ProductInfo.Name + " neu installieren.";
+        }
+    }
+
     // ---- the server process ---------------------------------------------------------------------------------
     internal sealed class Server : IDisposable
     {
@@ -200,6 +256,8 @@ static class Starter
         public readonly ManualResetEvent Ready = new ManualResetEvent(false);
         /// <summary>A setup the server handed over; null for a line that does not pass the checks.</summary>
         public event Action<UpdateRequest> UpdateRequested;
+        /// <summary>"Passwort vergessen?" was clicked on the sign-in page of this PC.</summary>
+        public event Action PasswordWindowRequested;
 
         public Server()
         {
@@ -210,19 +268,10 @@ static class Starter
             Token = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
             File.Delete(Path.Combine(AppDir, "start-fehler.txt"));
 
-            var psi = new ProcessStartInfo(NodeExe, "\"" + Path.Combine(AppDir, @"server\main.ts") + "\"");
-            psi.WorkingDirectory = AppDir;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.StandardOutputEncoding = Encoding.UTF8;
-            psi.StandardErrorEncoding = Encoding.UTF8;
-            psi.EnvironmentVariables["LERNPILOT_HOME"] = DataHome;
+            var psi = NodeProgram(@"server\main.ts", "");
             psi.EnvironmentVariables["LERNPILOT_PORT"] = "auto";
             psi.EnvironmentVariables["LERNPILOT_DEPLOYMENT"] = "windows";
             psi.EnvironmentVariables["LERNPILOT_CONTROL"] = Token;
-            psi.EnvironmentVariables.Remove("NODE_OPTIONS"); // nothing from outside changes how the server runs
             Process = new Process();
             Process.StartInfo = psi;
             Process.EnableRaisingEvents = true;
@@ -240,6 +289,7 @@ static class Starter
             Match m = Regex.Match(line, "^LERNPILOT_READY .*\"port\":(\\d+)");
             if (m.Success) { Port = int.Parse(m.Groups[1].Value); Ready.Set(); }
             if (line.StartsWith("LERNPILOT_UPDATE ") && UpdateRequested != null) UpdateRequested(UpdateRequest.Parse(line));
+            if (line == "LERNPILOT_PASSWORT" && PasswordWindowRequested != null) PasswordWindowRequested();
             lock (logLock)
             {
                 try { File.AppendAllText(logFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + "\r\n"); }
@@ -405,6 +455,7 @@ sealed class TrayApp : ApplicationContext
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + ProductInfo.AppId + "-quit");
     readonly EventWaitHandle openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, Starter.OpenSignal);
     Starter.Server server;
+    PasswordDialog passwordDialog;
     bool quitting;
     public int ExitCode;
     public bool Quitting { get { return quitting; } }
@@ -421,6 +472,7 @@ sealed class TrayApp : ApplicationContext
         var open = menu.Items.Add(ProductInfo.Name + " öffnen", null, (s, e) => OpenWindow());
         open.Font = new Font(open.Font, FontStyle.Bold);
         menu.Items.Add("Sicherung wiederherstellen …", null, (s, e) => { if (!Restore() && !Running) Quit(1); });
+        menu.Items.Add("Passwort zurücksetzen …", null, (s, e) => ShowPasswordDialog(false));
         menu.Items.Add("Datenordner öffnen", null, (s, e) => Process.Start("explorer.exe", "\"" + DataHomePath() + "\""));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Beenden", null, (s, e) => Quit(0));
@@ -444,6 +496,7 @@ sealed class TrayApp : ApplicationContext
         {
             server = new Starter.Server();
             server.UpdateRequested += r => ui.Post(_ => { if (r != null) InstallUpdate(r); }, null);
+            server.PasswordWindowRequested += () => ui.Post(_ => ShowPasswordDialog(true), null);
         }
         catch (Exception e)
         {
@@ -524,6 +577,23 @@ sealed class TrayApp : ApplicationContext
         if (Running) Starter.OpenWindow(server.Port);
     }
 
+    /// <summary>One window at a time. `fromPage`: the sign-in page is open already and does not have to be opened.</summary>
+    void ShowPasswordDialog(bool fromPage)
+    {
+        if (quitting) return;
+        if (passwordDialog != null)
+        {
+            passwordDialog.Activate();
+            return;
+        }
+        passwordDialog = new PasswordDialog(Starter.ChangePassword);
+        passwordDialog.Icon = icon.Icon;
+        passwordDialog.FormClosed += (s, e) => passwordDialog = null;
+        if (!fromPage) passwordDialog.SignIn += OpenWindow;
+        passwordDialog.Show();
+        passwordDialog.Activate();
+    }
+
     /// <summary>True when the server runs afterwards.</summary>
     bool Restore()
     {
@@ -569,17 +639,7 @@ sealed class TrayApp : ApplicationContext
 
     static int RunRestore(string backupDir, string snap, out string output)
     {
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        var psi = new ProcessStartInfo(Path.Combine(baseDir, @"runtime\node.exe"),
-            "\"" + Path.Combine(baseDir, @"app\scripts\restore.ts") + "\" \"" + backupDir + "\"" + (snap == null ? "" : " \"" + snap + "\""));
-        psi.WorkingDirectory = Path.Combine(baseDir, "app");
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.RedirectStandardOutput = true;
-        psi.RedirectStandardError = true;
-        psi.StandardOutputEncoding = Encoding.UTF8;
-        psi.StandardErrorEncoding = Encoding.UTF8;
-        psi.EnvironmentVariables["LERNPILOT_HOME"] = DataHomePath();
+        var psi = Starter.NodeProgram(@"scripts\restore.ts", "\"" + backupDir + "\"" + (snap == null ? "" : " \"" + snap + "\""));
         using (var p = Process.Start(psi))
         {
             var err = p.StandardError.ReadToEndAsync();
@@ -605,6 +665,7 @@ sealed class TrayApp : ApplicationContext
         quitting = true;
         ExitCode = code;
         icon.Visible = false;
+        if (passwordDialog != null) passwordDialog.Dispose();
         CloseWindows(true);
         StopServer();
         icon.Dispose();

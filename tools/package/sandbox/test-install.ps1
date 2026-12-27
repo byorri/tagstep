@@ -114,6 +114,16 @@ Wait-Health | Out-Null
 Login
 Test-Step 'Wiederherstellen des Stands vor dem Update' { $restoreCode -eq 0 -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 
+# 5a forgotten password (ADR 0018): the packaged program next to the running server, called like the starter's window does.
+# The window itself: tests\windows\passwort-fenster.ps1
+$env:LERNPILOT_HOME = $data
+$password = 'beta-test-neu-456'
+$password | & "$prog\runtime\node.exe" "$prog\app\scripts\passwort.ts" --stdin | Out-Null
+$resetCode = $LASTEXITCODE
+Remove-Item Env:LERNPILOT_HOME
+Login
+Test-Step 'Neues Passwort ohne das alte: gilt sofort, der Eintrag ist da' { $resetCode -eq 0 -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
+
 # 5b restore in the app (settings dialog): the snapshot before the update and the backup file, each undone again
 Save-Day 'Nach dem Update geändert'
 $src = Invoke-Api GET '/api/restore/sources' $null

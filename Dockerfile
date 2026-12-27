@@ -40,7 +40,7 @@ COPY --from=deps /src/node_modules node_modules
 COPY package.json product.json ./
 COPY server server
 COPY shared shared
-COPY scripts/restore.ts scripts/healthcheck.mjs scripts/
+COPY scripts/restore.ts scripts/passwort.ts scripts/healthcheck.mjs scripts/
 COPY --from=build /src/dist dist
 COPY --from=build /src/dist/lizenz.txt LIZENZEN/Tagstep.txt
 # the node image carries no licence text of Node.js itself; the one of the Windows package (same major version)

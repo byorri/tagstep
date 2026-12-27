@@ -198,6 +198,47 @@ docker compose run --rm lernpilot node scripts/restore.ts /data/backups lernpilo
 Der bisherige Stand bleibt als Sicherheitskopie im Datenordner, das Passwort bleibt wie es ist. Aus einem
 zusätzlichen Sicherungsziel geht es genauso (`/sicherung` statt `/data/backups`).
 
+## Passwort vergessen
+
+Ein neues Passwort legst du auf dem Rechner fest, auf dem der Container läuft. Das alte brauchst du dafür nicht. Über die
+Webseite geht es absichtlich nicht. Welcher Befehl passt, hängt davon ab, ob der Container läuft.
+
+**Der Container läuft** (die Anmeldeseite ist erreichbar): Ein Neustart ist nicht nötig.
+
+```sh
+docker exec -it lernpilot node scripts/passwort.ts
+```
+
+Ohne Terminal geht es auch über die Konsole des Containers: in Docker Desktop den Container `lernpilot` öffnen und **Exec**
+wählen, auf dem NAS in der Container-Verwaltung das Terminal des Containers. Dort nur `node scripts/passwort.ts` eingeben.
+
+**Der Container ist gestoppt:** `docker exec` braucht einen laufenden Container und meldet dann „is not running“. Entweder zuerst
+starten (`docker compose start lernpilot`) und den Befehl oben nehmen. Oder, wenn er gestoppt bleiben soll, im Ordner mit der
+`docker-compose.yml`:
+
+```sh
+docker compose run --rm lernpilot node scripts/passwort.ts
+docker compose start lernpilot
+```
+
+Ohne Docker Compose nimmst du denselben Datenordner und dasselbe Image wie der gestoppte Container:
+
+```sh
+docker run --rm -it --volumes-from lernpilot <Image> node scripts/passwort.ts
+```
+
+Das Programm fragt zweimal nach dem neuen Passwort und zeigt die Eingabe nicht an. Abbrechen geht mit Strg+C, dann ändert sich
+nichts. Schreibe das Passwort nie mit in den Befehl: Dort stünde es im Verlauf des Terminals.
+
+Einträge, Bilder, Versionen und Sicherungen bleiben unverändert. Alle Geräte werden abgemeldet und melden sich mit dem neuen
+Passwort wieder an. Was ein Gerät noch nicht gesendet hat, bleibt dort und wird nach der Anmeldung gesendet.
+
+- **„gehören dem Benutzer mit der Nummer …“:** Das Programm läuft als anderer Benutzer als Tagstep. Den genannten Zusatz
+  ergänzen, zum Beispiel `docker exec -it -u 1000 lernpilot node scripts/passwort.ts`.
+- **Notfalllösung von Hand:** Falls der Weg nicht geht, einen zweiten Container mit einem neuen, leeren Volume einrichten, dort
+  mit dem Einrichtungscode ein Passwort festlegen und erst danach die letzte Sicherung
+  [wiederherstellen](#sichern-und-wiederherstellen). Was nach dieser Sicherung geschrieben wurde, fehlt dann. Das alte Volume behalten, bis alles kontrolliert ist.
+
 ## Windows-PC mit Docker Desktop
 
 Zum Ausprobieren, wenn Windows das Setup blockiert. Tagstep läuft dann in Docker und wird im Browser
@@ -257,6 +298,8 @@ und Tagstep kommt als Image, nicht als Programm oder Skript.
 - Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort, zu viele Fehlversuche
   werden gebremst.
 - Die erste Einrichtung geht nur mit dem Einrichtungscode aus dem Protokoll.
+- Ein vergessenes Passwort lässt sich nur auf dem Docker-Rechner ersetzen. Wer dort Container bedienen darf, kann das und kommt
+  auch an die Daten.
 - Der Server verbindet sich nur mit GitHub, und nur, wenn du nach Updates suchst (von Hand oder automatisch). Keine
   Cloud- oder KI-Dienste, keine Telemetrie. Kopierst du Text mit Bildern von einer Webseite in einen Eintrag, lädt dein
   Browser diese Bilder von dort.

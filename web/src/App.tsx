@@ -41,6 +41,9 @@ export type Session = {
   authenticated: boolean;
   setupNeeded: boolean;
   version: string;
+  /** how the server runs, and whether it can show a window for a new password on this PC (ADR 0018) */
+  deployment?: string;
+  resetWindow?: boolean;
 };
 
 /** Browser bar colour per scheme (the page header colour), see also index.html. */

@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { today } from '../../shared/calendar.ts';
-import { LoginLimiter, verifyPassword } from '../auth.ts';
+import { guessKey, LoginLimiter, verifyPassword } from '../auth.ts';
 import { localBackupDir } from '../backup.ts';
 import { type BackupCheck, checkBackup, listSnapshots } from '../backupCheck.ts';
 import { extractBackupFile, workDir, writeBackupFile } from '../backupFile.ts';
@@ -54,9 +54,9 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
   };
   const limiter = new LoginLimiter();
   const confirm = (req: FastifyRequest, password: unknown) => {
-    const client = req.socket.remoteAddress ?? '';
-    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     const stored = getSetting(db, 'password');
+    const client = guessKey(req.socket.remoteAddress, stored);
+    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     // 403, not 401: a wrong password here must not look like a lost sign-in to the app
     if (!stored || typeof password !== 'string' || !verifyPassword(password, stored)) {
       limiter.fail(client);
