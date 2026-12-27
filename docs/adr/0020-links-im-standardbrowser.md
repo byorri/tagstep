@@ -29,9 +29,9 @@ ebenfalls in Edge, auch wenn in Windows ein anderer Browser festgelegt ist, und 
   gegen Fenster, die sich vordrängen.
 
 ## Grenzen
-- Der Klick geht an Edge, geöffnet wird vom Starter im Hintergrund. In diesem Fall gibt Windows das Recht, ein Fenster nach vorn zu holen,
-  in der Regel nicht weiter ([SetForegroundWindow](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow)).
-  Auf Windows 11 blieb Chrome im Test dahinter.
+- Der Klick geht an Edge, geöffnet wird vom Starter im Hintergrund. In diesem Fall sichert Windows nicht zu, dass der Browser nach vorn
+  kommt ([SetForegroundWindow](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow)). Auf Windows 11 kam
+  Chrome in einem Lauf sofort nach vorn, in einem anderen mit demselben Starter blieb es dahinter.
 - *Link in neuem Fenster öffnen* aus dem Kontextmenü gehört zu Edge und bleibt dort.
 - Im Browser, auf anderen Geräten, in Docker und beim Start aus dem Quellcode ändert sich nichts. Dort öffnet der Browser, den man benutzt.
 
