@@ -7,11 +7,14 @@
 // with --kanalwechsel <old setup> <new setup> [folder] the change to the public update channel with the packages meant for
 // users (test-kanalwechsel.ps1); paths below release/, folder: where the signed manifest lies when not next to the setup
 // Writes release/sandbox/test.wsb (host paths are only known here) and opens it through explorer.exe, so the sandbox
-// does not belong to the calling process. Results: release/sandbox/out/ergebnis.txt; the sandbox shuts down at the end.
+// does not belong to the calling process. Waits until the sandbox has shut down and ends with 0 when no step failed;
+// results: release/sandbox/out/ergebnis.txt. When disk space runs short, or on Ctrl+C, the sandbox is closed.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { closeSandbox, noteSandbox, sandboxes, withSpace } from '../platz.mjs';
 import { setupScript } from '../setup-script.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -20,6 +23,14 @@ const release = process.env.LERNPILOT_RELEASE ?? join(ROOT, 'release');
 const out = join(release, 'sandbox', 'out');
 const change = process.argv[2] === '--kanalwechsel' ? process.argv.slice(3) : undefined;
 if (change && change.length < 2) throw new Error('--kanalwechsel <altes Setup> <neues Setup> [Ordner des Manifests]');
+if (sandboxes().length) throw new Error('Es läuft schon eine Windows-Sandbox; erst schließen');
+await withSpace(3);
+for (const signal of ['SIGINT', 'SIGHUP']) {
+  process.on(signal, async () => {
+    await closeSandbox();
+    process.exit(130);
+  });
+}
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const special = { '--update': 'test-update.ps1', '--fenster': 'test-fenster.ps1', '--signatur': 'test-signatur.ps1' }[process.argv[2]];
@@ -55,10 +66,21 @@ ${readOnly.map(([host, box]) => `    <MappedFolder><HostFolder>${host}</HostFold
 </Configuration>
 `,
 );
+noteSandbox();
 // explorer.exe returns 1 even when it opened the file
 try {
   execFileSync('explorer.exe', [wsb]);
 } catch (e) {
   if (e.status !== 1) throw e;
 }
-console.log(`Sandbox gestartet; Ergebnis in ${join(out, 'ergebnis.txt')}`);
+const report = join(out, 'ergebnis.txt');
+console.log(`Sandbox gestartet; Ergebnis in ${report}`);
+for (const since = Date.now(); !sandboxes().length; await sleep(1000)) {
+  if (Date.now() - since > 180_000) throw new Error('die Sandbox erscheint nach drei Minuten nicht in „wsb list“');
+}
+const [own] = sandboxes();
+noteSandbox(own);
+while (sandboxes().includes(own)) await sleep(5000);
+const end = existsSync(report) ? /^.*(?:FERTIG|ABBRUCH).*$/m.exec(readFileSync(report, 'utf8'))?.[0] : undefined;
+console.log(end ?? 'Sandbox geschlossen, ohne dass der Test zu Ende war');
+process.exit(/FERTIG, Fehler: 0\s*$/.test(end ?? '') ? 0 : 1);

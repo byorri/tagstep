@@ -14,8 +14,11 @@ import { SOURCE_URL } from '../../shared/product.ts';
 import { mplArchive } from '../licenses.ts';
 import { contentList, sumsFor } from '../release/lib.mjs';
 import { buildMplSources } from './mpl-quellen.mjs';
+import { withSpace } from './platz.mjs';
 import { scan, withoutNotice } from './privacy.mjs';
 import { fileVersion, setupScript } from './setup-script.mjs';
+
+await withSpace(2);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (name) => {

@@ -83,6 +83,15 @@ Electron und Tauri wären eine teilweise Neuentwicklung ohne Gewinn für die Nut
 3. Datenschutzprüfung über das ganze Staging. Feste Musterliste (Benutzername, Rechnername, Tailscale-Namen, private IP-Bereiche, E-Mail-Adressen, Windows-Benutzerpfade). Dazu: keine `.db`, `.sqlite`, keine Bilder außer den Icons. Ein Treffer bricht den Build ab.
 4. Starter mit `csc.exe` und Icon, Setup mit `ISCC.exe`. Prüfsummen der Ausgabe.
 
+### Speicherplatz bei Bau und Test
+
+Läuft das Systemlaufwerk voll, löscht Windows seine Schattenkopien und damit die Wiederherstellungspunkte und Vorgängerversionen. Schon ab 20 GB freiem Platz abwärts entfernt es ältere Stände. Alle Skripte mit hohem Platzbedarf (Windows- und Docker-Bau, Update-Testpakete, Tests in der Windows-Sandbox) laufen deshalb unter `tools/package/platz.mjs`:
+
+- Ein Lauf startet nur, wenn sein Bedarf zusätzlich zu 30 GB Reserve frei ist, und nur einer zur selben Zeit.
+- Der freie Platz wird jede Sekunde gemessen. Ist die Reserve angebrochen, endet der Lauf: seine Prozesse unter Windows und in WSL und die Sandbox, die er geöffnet hat. Andere Prozesse, andere Sandboxen und WSL selbst laufen weiter. Unter Windows zählt dafür neben der Nummer des Elternprozesses auch die Startzeit, weil Windows Nummern neu vergibt; `taskkill /T` träfe sonst im Einzelfall Fremdes.
+- Hat Windows währenddessen trotzdem Schattenkopien gelöscht, etwa wegen ihrer Obergrenze, steht das am Ende in der Ausgabe.
+- Andere schwere Befehle laufen ebenso: `node tools/package/platz.mjs <GB> <Befehl>`.
+
 ### SmartScreen und Signatur
 
 Das Setup ist nicht signiert. Heruntergeladen (mit Zone-Markierung) zeigt Windows „Der Computer wurde durch Windows geschützt“. Starten lässt es sich nur über „Weitere Informationen“ → „Trotzdem ausführen“. Das wird in der Anleitung ehrlich beschrieben, nichts wird umgangen. Abhilfe für später: ein Code-Signing-Zertifikat (OV, etwa 200–400 € im Jahr) oder ein Signierdienst. Ein selbst signiertes Zertifikat hilft gegen SmartScreen nicht.
