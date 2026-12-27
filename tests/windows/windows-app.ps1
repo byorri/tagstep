@@ -354,7 +354,9 @@ try {
   }
   Test-Step 'In Windows ausgeschaltet: Tagstep zeigt es und schaltet es nicht wieder ein' {
     Set-WindowsSwitch 3
-    (Get-Autostart) -eq 'gesperrt' -and (Set-Autostart $true) -eq 'gesperrt' -and (Get-WindowsSwitch).StartsWith('03')
+    $older = Get-Autostart
+    Set-WindowsSwitch 1 # Windows 11 build 26300
+    $older -eq 'gesperrt' -and (Get-Autostart) -eq 'gesperrt' -and (Set-Autostart $true) -eq 'gesperrt' -and (Get-WindowsSwitch).StartsWith('01')
   }
   Test-Step 'In Windows wieder eingeschaltet' { Set-WindowsSwitch 2; (Get-Autostart) -eq 'ein' }
   Test-Step 'Ausschalten entfernt die Verknüpfung' { (Set-Autostart $false) -eq 'aus' -and -not (Test-Path $startup) }

@@ -59,7 +59,8 @@ static class Autostart
     {
         using (var key = Registry.CurrentUser.OpenSubKey(WindowsSwitches))
         {
-            // 12 bytes: 2 or 6 = on, 3 = off since the time behind it; nothing there: never touched, so on
+            // 12 bytes: even (2, 6) = on, odd (3, or 1 on Windows 11 build 26300) = off since the time behind it;
+            // nothing there: never touched, so on
             var value = key == null ? null : key.GetValue(Path.GetFileName(Shortcut)) as byte[];
             return value != null && value.Length > 0 && (value[0] & 1) == 1;
         }
