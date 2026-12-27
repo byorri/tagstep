@@ -21,6 +21,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 // LERNPILOT_RELEASE: another folder with the setups (when a previous sandbox still holds release/ open)
 const release = process.env.LERNPILOT_RELEASE ?? join(ROOT, 'release');
 const out = join(release, 'sandbox', 'out');
+// the most memory the sandbox gets, in MB: without a limit Windows may have to enlarge the page file on C: for it
+const MEMORY = 3072;
 const change = process.argv[2] === '--kanalwechsel' ? process.argv.slice(3) : undefined;
 if (change && change.length < 2) throw new Error('--kanalwechsel <altes Setup> <neues Setup> [Ordner des Manifests]');
 if (sandboxes().length) throw new Error('Es läuft schon eine Windows-Sandbox; erst schließen');
@@ -59,6 +61,7 @@ writeFileSync(
   wsb,
   `<Configuration>
   <Networking>${change ? 'Enable' : 'Disable'}</Networking>
+  <MemoryInMB>${MEMORY}</MemoryInMB>
   <MappedFolders>
 ${readOnly.map(([host, box]) => `    <MappedFolder><HostFolder>${host}</HostFolder><SandboxFolder>${box}</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>\n`).join('')}    <MappedFolder><HostFolder>${out}</HostFolder><SandboxFolder>C:\\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
   </MappedFolders>
