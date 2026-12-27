@@ -7,7 +7,8 @@
 #   powershell -ExecutionPolicy Bypass -File tests\windows\windows-app.ps1 [-Out <folder>] [-Stay] [-SecondAccount]
 #
 # -Stay opens the app afterwards with the invented day of e2e/seed.ts and one with links, for trying it out by hand, and
-# waits for Enter, also when a check has failed. It notes which program is in front: only browsers by name.
+# waits for Enter, also when a check has failed. It notes which program is in front or blinks in the taskbar: only
+# browsers by name.
 # -SecondAccount also tries it from another Windows account. It creates that account and removes it again, which needs
 # administrator rights: only for a throwaway machine (CI).
 param([string]$Out = "$PSScriptRoot\..\..\test-results\windows", [switch]$Stay, [switch]$SecondAccount)
@@ -93,7 +94,7 @@ function Get-WindowsSwitch {
 
 # ---- the window ----
 # Window messages instead of UI Automation, which found the window from Windows PowerShell 5.1, but none of its controls.
-Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing -TypeDefinition @'
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
 public static class Fenster {
   delegate bool Visit(IntPtr window, IntPtr l);
@@ -129,6 +130,24 @@ public static class Fenster {
   [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int AssocQueryString(uint flags, uint what, string scheme, string verb, StringBuilder text, ref uint size);
   public static int Front() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return (int)p; }
   public static string DefaultBrowser() { var s = new StringBuilder(1024); uint n = 1024; AssocQueryString(0x1000, 2, "http", "open", s, ref n); return s.ToString(); }
+  // Windows tells this window which button blinks in the taskbar
+  class Listener : System.Windows.Forms.NativeWindow {
+    readonly uint shell = RegisterWindowMessage("SHELLHOOK");
+    public Listener() { CreateHandle(new System.Windows.Forms.CreateParams()); RegisterShellHookWindow(Handle); }
+    protected override void WndProc(ref System.Windows.Forms.Message m) {
+      if (m.Msg == shell && ((int)m.WParam & 0xFFFF) == 0x8006) { uint p; GetWindowThreadProcessId(m.LParam, out p); Blinks.Add((int)p); } // HSHELL_FLASH
+      base.WndProc(ref m);
+    }
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
+  [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr window);
+  static readonly HashSet<int> Blinks = new HashSet<int>();
+  static Listener listener;
+  public static int[] Blinking() {
+    if (listener == null) listener = new Listener();
+    System.Windows.Forms.Application.DoEvents();
+    var all = new List<int>(Blinks).ToArray(); Blinks.Clear(); return all;
+  }
   public static bool Sharp(IntPtr window) { return GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) > 0; } // not enlarged by Windows
   public static bool Hidden(IntPtr edit) { return (GetWindowLong(edit, -16) & 0x20) != 0; } // ES_PASSWORD
   public static void Fill(IntPtr edit, string text) { SendMessage(edit, 0x000C, IntPtr.Zero, text); } // WM_SETTEXT
@@ -167,10 +186,11 @@ function Get-Visit {
 $browser = [IO.Path]::GetFileNameWithoutExtension([Fenster]::DefaultBrowser())
 $agents = @{ msedge = 'Edg/'; firefox = 'Firefox/'; opera = 'OPR/' }
 $sign = if ($agents[$browser]) { $agents[$browser] } else { 'Chrome/' }
-function Get-Front {
-  $p = (Get-Process -Id ([Fenster]::Front()) -ErrorAction SilentlyContinue).ProcessName
+function Get-ProgramName([int]$process) {
+  $p = (Get-Process -Id $process -ErrorAction SilentlyContinue).ProcessName
   if ($p -in $browser, 'msedge') { $p } else { 'anderes Programm' }
 }
+function Get-Front { Get-ProgramName ([Fenster]::Front()) }
 
 # ---- what is on the screen ----
 function Get-Dialogs { , [Fenster]::Dialogs($app.Id, $id) }
@@ -421,7 +441,8 @@ try {
     $app = Start-Process $exe -PassThru
     Write-Host "`nTagstep öffnet sich jetzt zum Ausprobieren, mit erfundenen Tagen (14.12. und 16.12.2026)."
     Write-Host '1. Auf der Anmeldeseite „Passwort vergessen?“ anklicken und ein beliebiges neues Passwort festlegen.'
-    Write-Host '2. Am Mittwoch, 16.12.2026, die drei Links anklicken.'
+    Write-Host '2. Am Mittwoch, 16.12.2026, die drei Links anklicken. Bleibt der Browser dabei hinter Tagstep, blinkt er in der'
+    Write-Host '   Taskleiste.'
     Write-Host '3. Einstellungen, Windows-App: den Autostart einschalten. Dann in Windows unter Einstellungen, Apps, Autostart'
     Write-Host "   den Eintrag $id ausschalten und zu Tagstep zurückkehren."
     Write-Host 'Wenn du fertig bist, hier in diesem Fenster Enter drücken. Dann wird das Test-Tagstep entfernt.'
@@ -430,6 +451,10 @@ try {
     while (-not ([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq 'Enter')) {
       $v = Get-Visit
       if ($v) { Write-Host "        $(Get-Date -Format HH:mm:ss) Link angekommen, $($v.agent)" }
+      foreach ($p in [Fenster]::Blinking()) {
+        $now = Get-ProgramName $p
+        if ($now -ne 'anderes Programm') { Write-Host "        $(Get-Date -Format HH:mm:ss) blinkt in der Taskleiste: $now" }
+      }
       $now = Get-Front
       if ($now -ne $front) { $front = $now; Write-Host "        $(Get-Date -Format HH:mm:ss) im Vordergrund: $now" }
       $now = Get-WindowsSwitch

@@ -17,12 +17,21 @@ ebenfalls in Edge, auch wenn in Windows ein anderer Browser festgelegt ist, und 
    gilt immer der in Windows festgelegte. Der Server kann das nicht selbst: Seine Prozesse enden mit ihm (Job-Objekt), auch der Browser.
 4. **Kein Link kommt ins Protokoll.** Es geht mit Fehlerberichten auf den Weg, und was jemand liest, gehört nicht hinein.
 5. **Klappt die Weitergabe nicht,** öffnet sich der Link wie bisher in Edge.
+6. **Ob der Browser nach vorn kommt, entscheidet Windows.** Der Starter öffnet den Link auf dem gewöhnlichen Weg und erzwingt nichts. Lässt
+   Windows den Wechsel nicht zu, liegt der Browser hinter dem Tagstep-Fenster und blinkt in der Taskleiste.
 
 ## Verworfen
 - **Den Standardbrowser als App-Fenster nehmen:** Nicht jeder kann das (Firefox), und Offline-Entwürfe liegen im Profil des Fensters.
-- **Ein eigenes Protokoll wie `tagstep:`:** Der Browser fragt bei jedem Link nach, und jede Webseite könnte es aufrufen.
+- **Ein eigener Linktyp wie `tagstep-link:`:** Damit riefe Edge, also das Programm im Vordergrund, den Starter selbst auf, und der Browser
+  dürfte nach vorn kommen (nicht erprobt). Edge fragt aber bei jedem Link nach, bis man es dauerhaft erlaubt, und jede Webseite könnte
+  den Linktyp aufrufen.
+- **Den Wechsel erzwingen,** etwa mit einer leeren Mauseingabe des Starters davor: Es ging im Versuch, umgeht aber den Schutz von Windows
+  gegen Fenster, die sich vordrängen.
 
 ## Grenzen
+- Der Klick geht an Edge, geöffnet wird vom Starter im Hintergrund. In diesem Fall gibt Windows das Recht, ein Fenster nach vorn zu holen,
+  in der Regel nicht weiter ([SetForegroundWindow](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow)).
+  Auf Windows 11 blieb Chrome im Test dahinter.
 - *Link in neuem Fenster öffnen* aus dem Kontextmenü gehört zu Edge und bleibt dort.
 - Im Browser, auf anderen Geräten, in Docker und beim Start aus dem Quellcode ändert sich nichts. Dort öffnet der Browser, den man benutzt.
 
