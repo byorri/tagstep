@@ -177,7 +177,8 @@ Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -e
 
 # 8 the way back to beta.7 (its setup was kept) and beta.8 again, from the app with its window open: it closes and comes back
 function Get-Window { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://localhost:' -and $_.CommandLine -match 'LernPilotApp\\browser' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1 -ExpandProperty ProcessId }
-Test-Step 'Tagstep belegt beide Adressen von localhost, sonst keine' { ((Get-NetTCPConnection -State Listen -LocalPort (Get-Port)).LocalAddress | Sort-Object) -join ' ' -eq '127.0.0.1 ::1' }
+$addresses = @((Get-NetTCPConnection -State Listen -LocalPort (Get-Port)).LocalAddress)
+Test-Step "Tagstep belegt beide Adressen von localhost, sonst keine ($addresses)" { -not (Compare-Object @('127.0.0.1', '::1') $addresses) }
 Test-Step "Rückweg zu 0.7.0-beta.7 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.7' -and $s.rollback.possible }
 Start-Process -FilePath $exe
 Start-Sleep -Seconds 15
