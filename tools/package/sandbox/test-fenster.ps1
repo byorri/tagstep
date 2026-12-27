@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox: the setup clicked through page by page in Windows' light and dark design with pictures of
 # every page, the app started from the last page, then the window of the installed app with hung scripts (fenster.mjs).
 # C:\pkg = release folder (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --fenster <setup>
-param([string]$New = 'Tagstep-Setup-0.7.0-beta.7.exe')
+param([string]$New = 'Tagstep-Setup-0.7.0-beta.8.exe')
 . "$PSScriptRoot\hilfen.ps1"
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Stop-Computer -Force }
 
@@ -85,11 +85,12 @@ Test-Step "Von der letzten Seite gestartet: Server antwortet ($($h.version))" { 
 Test-Step 'Von der letzten Seite gestartet: Fenster zeigt die App' { (Wait-Window) -ge 0 }
 Save-Screen 'app-hell'
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Test-Step 'Passwort festlegen' { (Invoke-Api POST '/api/setup' @{ password = $password }).ok }
+Test-Step 'Passwort festlegen' { (Set-FirstPassword).ok }
 
 # the same window as the starter opens, only with a debug port
 $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
-$arguments = $edge.CommandLine -replace '^"[^"]+"\s*', ''
+# the first start showed the page with the setup code, which is gone now (ADR 0017)
+$arguments = $edge.CommandLine -replace '^"[^"]+"\s*', '' -replace '--app=file:\S+', "--app=http://localhost:$(Get-Port)/"
 Write-Log "        Fenster des Starters: $arguments"
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2

@@ -24,13 +24,13 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
 
 - **Docker Desktop auf Windows** ist beschrieben, aber noch nicht auf einem echten PC durchgespielt (getestet ist
   das Docker-Image selbst, unter Linux). Rückmeldungen dazu sind besonders willkommen.
-- **Updates aus der App brauchen eine GitHub-Verbindung,** solange die Beta geschlossen ist. Ohne sie lädst du
+- **Updates aus der App brauchen bis 0.7.0-beta.6 eine GitHub-Verbindung,** ab 0.7.0-beta.7 nicht mehr. Ohne sie lädst du
   die Dateien im Browser mit deinem eingeladenen GitHub-Konto aus den Releases und lässt sie in Tagstep prüfen, oder
   du startest das Setup von Hand. **Ohne eingeladenes Konto** bekommst du die
   Dateien vom Beta-Team.
 - **Docker aktualisierst du selbst.** Tagstep zeigt die Befehle, greift aber nicht auf Docker zu.
 - **Zurück mit einem Klick** geht nur, wenn das Setup der vorigen Version in Tagstep vorliegt (beim Laden aus der App
-  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.6 ist es gleich.
+  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.8 ist es gleich.
 - **Abgebrochenes Update:** Geht der PC genau während der Installation aus, startet Tagstep eventuell erst wieder,
   wenn du das Setup noch einmal ausführst. Deine Einträge sind davon nicht betroffen, siehe
   [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md#wenn-ein-update-abbricht).
@@ -44,7 +44,9 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
 - **Sehr aufwendiges HTML oder CSS in einer Vorschau** bremst JavaScript in einer anderen. Im ungünstigen Fall hält Tagstep ein
   Skript an, das nur warten musste. Dann hilft „Ausführen“ noch einmal.
 - **Microsoft Edge** wird für das App-Fenster gebraucht. Ohne Edge öffnet Tagstep den Standardbrowser.
-- **Eine Installation pro Windows-Benutzer.** Mehrere Benutzerkonten am PC haben getrennte Daten.
+- **Eine Installation pro Windows-Benutzer.** Mehrere Benutzerkonten am PC haben getrennte Daten. Öffne Tagstep dort immer über die
+  Verknüpfung oder das Symbol, nicht über einen Tab oder ein Lesezeichen im Browser. Läuft Tagstep gerade nicht, könnte unter der
+  Adresse ein Programm eines anderen Kontos antworten.
 - **Die Datenbank muss auf der lokalen Festplatte liegen**, nicht auf einem Netzlaufwerk. Ein NAS oder USB-Laufwerk
   eignet sich als zusätzliches Sicherungsziel.
 - **Rückgängig nur für die letzte Wiederherstellung.** Unter *Einstellungen → Daten und Sicherung* lässt sich die
@@ -61,7 +63,7 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
 - **Bilder aus kopierten Webseiten:** Kopierst du Text mit Bildern von einer Webseite, merkt sich der Eintrag nur die
   Adresse der Bilder. Dein Browser lädt sie bei jedem Öffnen von dort, die Webseite sieht dabei deine IP-Adresse, und
   ohne Internet fehlt das Bild. Ein Screenshot mit Strg+V liegt dagegen immer bei deinen Einträgen.
-- **GitHub-Zugang für Updates,** falls du verbunden bist: Er darf nur die Beta-Versionen lesen und steht in keiner
+- **GitHub-Zugang für Updates** (nur bis 0.7.0-beta.6), falls du verbunden bist: Er darf nur die Beta-Versionen lesen und steht in keiner
   automatischen Sicherung und keiner Sicherungsdatei. Unter Windows ist er mit dem Datenschutz von Windows (DPAPI) an
   dein Benutzerkonto gebunden. In Docker liegt er in einer Datei, die nur der Benutzer des Containers lesen darf (Rechte
   0600). Programme unter deinem Windows-Konto und Administratoren des Docker-Servers könnten ihn trotzdem lesen.

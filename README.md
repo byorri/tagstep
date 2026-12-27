@@ -97,7 +97,7 @@ $env:LERNPILOT_HOME = "$PWD\data-dev"
 $env:LERNPILOT_PORT = "8441"
 npm run beispieldaten    # ausgedachter Beispieltag, freiwillig
 npm run build
-npm start                # http://localhost:8441, beim ersten Mal ein Passwort festlegen
+npm start                # http://localhost:8441, beim ersten Mal mit dem Code aus der Ausgabe ein Passwort festlegen
 ```
 
 Zum Entwickeln mit Neuladen laufen `npm run dev:server` und in einem zweiten Fenster `npm run dev:web` (Port 5180), beide

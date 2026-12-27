@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIXTURE_DAYS, PDF, png, seedNotes } from '../tests/notes-fixture.ts';
+import { setupCode } from './setup-code.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
@@ -126,7 +127,10 @@ try {
 
   // 1 Windows: write the notes, download the backup file
   const a = await windowsServer(8437);
-  check('Windows: Einrichtung', (await a.call('POST', '/api/setup', { password: PW.windows })).status === 200);
+  check(
+    'Windows: Einrichtung',
+    (await a.call('POST', '/api/setup', { password: PW.windows, code: setupCode(a.home) })).status === 200,
+  );
   await seedNotes(a.call);
   const before = await content(a);
   check(
@@ -213,7 +217,7 @@ try {
   temp.push(dirname(zipPath));
   writeFileSync(zipPath, zipB.buf);
   const c = await windowsServer(8438);
-  await c.call('POST', '/api/setup', { password: PW.neu });
+  await c.call('POST', '/api/setup', { password: PW.neu, code: setupCode(c.home) });
   const intoWindows = await restoreFile(c, readFileSync(zipPath), PW.neu);
   check(
     'Windows neu: Prüfung erkennt die Docker-Sicherung, nichts fehlt',

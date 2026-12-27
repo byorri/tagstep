@@ -60,8 +60,8 @@ const PROXY_HEADERS = [
 ];
 
 /**
- * True only for a browser on this PC itself, not a request through a proxy on this PC. Password setup and
- * installing updates need this.
+ * True only for a browser on this PC itself, not a request through a proxy on this PC. Installing updates and choosing
+ * backup folders need this, on top of a session: it does not tell who is asking.
  */
 export function isLocalDirect(req: FastifyRequest): boolean {
   const ip = req.socket.remoteAddress ?? '';

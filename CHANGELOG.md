@@ -2,6 +2,39 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.8] – 2026-12-27
+
+Sicherheit:
+
+Diese Version schließt zwei Sicherheitslücken. Sie betreffen PCs, auf denen mehrere Personen ein eigenes Konto haben, und stecken in
+allen früheren Versionen. Aus dem Netz ließen sie sich nicht ausnutzen, solange niemand den Port weiterleitet.
+- **Erstes Passwort:** Solange noch keines festgelegt war, konnte ein anderes Konto am PC es festlegen und danach mitlesen. Jetzt gehört
+  dazu ein Einrichtungscode, den nur dein Konto lesen kann. In der Windows-App musst du nichts eintippen, sie übernimmt ihn selbst. Bei
+  einer Installation aus dem Quellcode steht er im Fenster des Servers, in Docker wie bisher im Protokoll.
+- **Fremdes Programm unter derselben Adresse:** `localhost` steht für zwei Adressen, Tagstep belegte nur eine. Ein Programm eines anderen
+  Kontos konnte die zweite belegen, deine Anmeldung abfangen und damit deine Einträge lesen und ändern. Jetzt belegt Tagstep beide, und das
+  Fenster öffnet sich nur zu dem Server, den die Windows-App selbst gestartet hat. Ist keine Adresse ganz frei, startet Tagstep nicht
+  und nennt den Grund.
+
+Was du tun solltest:
+- **Teilst du den PC mit anderen,** ändere nach dem Update einmal das Passwort in den Einstellungen. Das meldet alle Geräte ab, auch eine
+  Anmeldung, die jemand abgefangen hätte.
+- **Öffne Tagstep über die Verknüpfung oder das Symbol,** nicht über ein Lesezeichen im Browser. In Docker auf einem Server mit
+  mehreren Konten nimm dort `http://127.0.0.1:8430` statt `localhost`.
+
+Geändert:
+- Beim Beenden, Wiederherstellen und Aktualisieren schließt sich zuerst das Fenster und dann der Server.
+- Nach falschen Einrichtungscodes gibt es keine Wartezeit mehr. Sonst könnte ein anderes Konto dich damit aussperren.
+
+Das bleibt gleich:
+- Einträge, Bilder, Versionen, Passwort, Einstellungen und Sicherungen. Es gibt keine Datenumstellung.
+
+Update von 0.7.0-beta.3 oder neuer:
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.8.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.8-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+  `.env` ist nichts zu ändern, außer dort steht eine feste Version.
+- **Zurück zu 0.7.0-beta.7** geht mit denselben Daten. Dort sind beide Lücken aber wieder offen.
+
 ## [0.7.0-beta.7] – 2026-12-26
 
 Geändert:

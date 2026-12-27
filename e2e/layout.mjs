@@ -2,10 +2,10 @@
 // Takes screenshots and measures what the eye would notice: horizontal scrolling, a toolbar that does not fit,
 // a sidebar that needs its own scrollbar, how far down the note starts.
 //
-//   node e2e/layout.mjs <baseUrl> <outDir> [--assert] [--sizes=<regex>]
+//   node e2e/layout.mjs <baseUrl> <outDir> [--code=<setup code>] [--assert] [--sizes=<regex>]
 //
 // --sizes: only these window sizes, to run parts at the same time (each on a server and data folder of its own).
-// The server must already run and use a throwaway data folder (setup is done here, on localhost).
+// The server must already run and use a throwaway data folder (setup is done here, with the code the server prints).
 // With --assert it fails when a page or dialog scrolls sideways, the editor toolbar is cut off, or the day header
 // moves while the save state changes (saved, unsent, saving, offline, saved again).
 
@@ -20,6 +20,7 @@ const [base = 'http://localhost:8441', out = 'test-results/layout'] = process.ar
   .filter((a) => !a.startsWith('--'));
 const ASSERT = process.argv.includes('--assert');
 const ONLY = new RegExp(process.argv.find((a) => a.startsWith('--sizes='))?.slice(8) ?? '');
+const CODE = process.argv.find((a) => a.startsWith('--code='))?.slice(7);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const AXE = readFileSync(join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8');
 /** accessibility is checked once per page and theme, at a common laptop size */
@@ -251,7 +252,10 @@ for (const size of SIZES.filter((s) => ONLY.test(s.name))) {
     await ctx.addInitScript((t) => localStorage.setItem('lp-theme', t), theme);
     const origin = { Origin: base };
     if (!setupDone) {
-      const r = await ctx.request.post(base + '/api/setup', { data: { password: PASSWORD }, headers: origin });
+      const r = await ctx.request.post(base + '/api/setup', {
+        data: { password: PASSWORD, code: CODE },
+        headers: origin,
+      });
       setupDone = r.ok() || r.status() === 409;
     }
     await ctx.request.post(base + '/api/login', { data: { password: PASSWORD }, headers: origin });

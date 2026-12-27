@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { DOC_FORMAT } from '../shared/document.ts';
+import { setupCode } from './setup-code.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'docs', 'bilder'));
@@ -278,17 +279,17 @@ try {
   });
   // a throwaway data folder: the password only opens it
   await page.evaluate(
-    async ([url, bytes, all, format]) => {
+    async ([url, bytes, all, format, code]) => {
       const send = async (path, method, body, type = 'application/json') => {
         const r = await fetch(path, { method, headers: { 'Content-Type': type }, body });
         if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
       };
-      await send('/api/setup', 'POST', JSON.stringify({ password: 'nur-fuer-die-bilder' }));
+      await send('/api/setup', 'POST', JSON.stringify({ password: 'nur-fuer-die-bilder', code }));
       await send(url, 'PUT', new Uint8Array(bytes), 'image/png');
       for (const [date, doc] of Object.entries(all))
         await send(`/api/days/${date}`, 'PUT', JSON.stringify({ format, baseRevision: 0, doc }));
     },
-    [url, [...png], days(picture), DOC_FORMAT],
+    [url, [...png], days(picture), DOC_FORMAT, setupCode(HOME)],
   );
   const open = async (date) => {
     await page.goto(`${BASE}/#/tag/${date}`);

@@ -96,49 +96,23 @@ static class Starter
         return 0;
     }
 
+    /// <summary>Only the first starter knows for certain which server is its own, so it opens the window. A port read
+    /// from config.json could meanwhile belong to a program of another account (ADR 0017).</summary>
     static void OpenWindowOfRunning()
     {
-        // the first starter may still be starting: wait for its port and a healthy server
-        for (int i = 0; i < 60; i++)
-        {
-            int port = StoredPort();
-            if (port > 0 && Healthy(port)) { OpenWindow(port); return; }
-            Thread.Sleep(500);
-        }
-        MessageBox.Show(ProductInfo.Name + " startet gerade noch. Bitte gleich noch einmal öffnen.", ProductInfo.Name,
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        AllowSetForegroundWindow(-1); // the user started this process, so the window may come to the front
+        using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, OpenSignal)) open.Set();
     }
-
-    internal static int StoredPort()
-    {
-        try
-        {
-            string json = File.ReadAllText(Path.Combine(DataHome, "config.json"));
-            Match m = Regex.Match(json, "\"port\"\\s*:\\s*(\\d+)");
-            return m.Success ? int.Parse(m.Groups[1].Value) : 0;
-        }
-        catch (IOException) { return 0; }
-        catch (UnauthorizedAccessException) { return 0; }
-    }
-
-    internal static bool Healthy(int port)
-    {
-        try
-        {
-            var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/health");
-            req.Timeout = 1500;
-            req.Host = "localhost:" + port;
-            using (var res = (HttpWebResponse)req.GetResponse())
-            using (var r = new StreamReader(res.GetResponseStream()))
-                return res.StatusCode == HttpStatusCode.OK && r.ReadToEnd().Contains("\"ok\":true");
-        }
-        catch (WebException) { return false; }
-    }
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+    internal static readonly string OpenSignal = @"Local\" + ProductInfo.AppId + "-open";
 
     // ---- the app window: Edge in app mode with its own profile, else the default browser ---------------------
     internal static void OpenWindow(int port)
     {
         string url = "http://localhost:" + port + "/";
+        // while no password is set, the server's page with the setup code (server/setupCode.ts); it goes on to the address above
+        string setup = Path.Combine(DataHome, "einrichtung.html");
+        if (File.Exists(setup)) url = new Uri(setup).AbsoluteUri;
         string edge = FindEdge();
         // fits small screens too (laptops at 150 %, the sandbox)
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
@@ -155,15 +129,17 @@ static class Starter
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
-    /// <summary>Closes the app window (the Edge processes of the own profile): with the server gone it shows only an
-    /// error, and an uninstall that deletes the data folder needs the profile files closed.</summary>
     internal static void Log(string line)
     {
         try { File.AppendAllText(Path.Combine(LogDir, "server.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + "[Starter] " + line + "\r\n"); }
         catch (IOException) { } // a full or locked log must not stop quitting
     }
 
-    internal static void CloseWindows()
+    /// <summary>Closes the app window (the Edge processes of the own profile). Always before the server stops: what the
+    /// page sends when it closes still arrives, and an open page would keep calling an address that another account can
+    /// take as soon as the server has let it go. An uninstall that deletes the data folder needs the profile files
+    /// closed. With `force` false a window that asks because of unsaved text stays open.</summary>
+    internal static void CloseWindows(bool force)
     {
         string profile = Path.Combine(DataHome, "browser");
         var mine = new System.Collections.Generic.List<Process>();
@@ -178,9 +154,10 @@ static class Starter
                 catch (ArgumentException) { } // ended in between
             }
         foreach (var p in mine) if (!p.HasExited && p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow();
+        var waited = Stopwatch.StartNew();
         foreach (var p in mine)
         {
-            if (!p.WaitForExit(5000) && !p.HasExited)
+            if (!p.WaitForExit((int)Math.Max(0, 5000 - waited.ElapsedMilliseconds)) && !p.HasExited && force)
             {
                 try { p.Kill(); }
                 catch (InvalidOperationException) { } // ended in between
@@ -426,6 +403,7 @@ sealed class TrayApp : ApplicationContext
     readonly SynchronizationContext ui;
     readonly EventWaitHandle quitSignal =
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + ProductInfo.AppId + "-quit");
+    readonly EventWaitHandle openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, Starter.OpenSignal);
     Starter.Server server;
     bool quitting;
     public int ExitCode;
@@ -451,7 +429,8 @@ sealed class TrayApp : ApplicationContext
         icon.Visible = true;
         SystemEvents.SessionEnding += (s, e) => Quit(0);
         ThreadPool.RegisterWaitForSingleObject(quitSignal, (st, timedOut) => ui.Post(_ => Quit(0), null), null, -1, false);
-        if (StartServer() && openWindow) Starter.OpenWindow(server.Port);
+        ThreadPool.RegisterWaitForSingleObject(openSignal, (st, timedOut) => ui.Post(_ => OpenWindow(), null), null, -1, false);
+        if (StartServer() && openWindow) OpenWindow();
     }
 
     static string DataHomePath()
@@ -490,13 +469,14 @@ sealed class TrayApp : ApplicationContext
     void ServerEnded()
     {
         if (quitting || server == null || !server.Process.HasExited) return;
+        CloseWindows(false); // text that is neither sent nor stored must not be lost
         var answer = MessageBox.Show(
             "Der " + ProductInfo.Name + "-Server hat sich unerwartet beendet.\r\n\r\n" + server.Failure() +
             "\r\n\r\nProtokoll: " + Path.Combine(DataHomePath(), @"logs\server.log") + "\r\n\r\nNeu starten?",
             ProductInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         server.Dispose();
         server = null;
-        if (answer == DialogResult.Yes && StartServer()) Starter.OpenWindow(server.Port);
+        if (answer == DialogResult.Yes && StartServer()) OpenWindow();
         else if (server == null) Quit(1);
     }
 
@@ -517,15 +497,7 @@ sealed class TrayApp : ApplicationContext
     void InstallUpdate(Starter.UpdateRequest r)
     {
         if (quitting) return;
-        // the windows first, while the server still runs: what they send when they close still arrives
-        try
-        {
-            Starter.CloseWindows();
-        }
-        catch (System.Management.ManagementException e)
-        {
-            Starter.Log("App-Fenster nicht geschlossen: " + e.Message);
-        }
+        CloseWindows(true);
         StopServer();
         string error = r.Run();
         if (error == null)
@@ -537,12 +509,19 @@ sealed class TrayApp : ApplicationContext
         Starter.Log("Update nicht gestartet: " + error);
         try { File.WriteAllText(Path.Combine(Starter.UpdatesDir, "setup-fehler.txt"), error); }
         catch (IOException) { }
-        if (StartServer()) Starter.OpenWindow(server.Port);
+        if (StartServer()) OpenWindow();
     }
 
+    static void CloseWindows(bool force)
+    {
+        try { Starter.CloseWindows(force); }
+        catch (System.Management.ManagementException e) { Starter.Log("App-Fenster nicht geschlossen: " + e.Message); }
+    }
+
+    /// <summary>Only to the server this starter runs itself: it holds both addresses of its port as long as it lives.</summary>
     void OpenWindow()
     {
-        if (server != null && !server.Process.HasExited) Starter.OpenWindow(server.Port);
+        if (Running) Starter.OpenWindow(server.Port);
     }
 
     /// <summary>True when the server runs afterwards.</summary>
@@ -567,6 +546,7 @@ sealed class TrayApp : ApplicationContext
             if (MessageBox.Show("Den Stand „" + snap + "“ wiederherstellen?\r\n\r\n" + ProductInfo.Name +
                     " wird dafür kurz beendet. Der jetzige Stand bleibt als Sicherheitskopie im Datenordner erhalten.",
                     ProductInfo.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return Running;
+            CloseWindows(true);
             StopServer();
             string output;
             int code;
@@ -582,7 +562,7 @@ sealed class TrayApp : ApplicationContext
             MessageBox.Show((code == 0 ? "" : "Die Wiederherstellung hat nicht geklappt. Die Daten sind unverändert.\r\n\r\n") + output,
                 ProductInfo.Name, MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
             if (!StartServer()) return false;
-            Starter.OpenWindow(server.Port);
+            OpenWindow();
             return true;
         }
     }
@@ -625,15 +605,8 @@ sealed class TrayApp : ApplicationContext
         quitting = true;
         ExitCode = code;
         icon.Visible = false;
+        CloseWindows(true);
         StopServer();
-        try
-        {
-            Starter.CloseWindows();
-        }
-        catch (System.Management.ManagementException e)
-        {
-            Starter.Log("App-Fenster nicht geschlossen: " + e.Message);
-        }
         icon.Dispose();
         ExitThread();
     }

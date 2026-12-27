@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.6.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.7.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.7.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.8.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'
@@ -33,8 +33,8 @@ Test-Step 'Kein sichtbares Konsolenfenster (node.exe ohne Fenster)' { @(Get-Proc
 Test-Step 'Port automatisch aus 8460-8499 und gemerkt' { $p = Get-Port; $p -ge 8460 -and $p -le 8499 }
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $s = Invoke-Api GET '/api/session' $null
-Test-Step 'Ersteinrichtung am PC selbst erlaubt, kein Einrichtungscode' { $s.setupNeeded -and $s.setupAllowed -and -not $s.setupWithCode }
-Test-Step 'Passwort festlegen' { (Invoke-Api POST '/api/setup' @{ password = $password }).ok }
+Test-Step 'Noch kein Passwort festgelegt' { $s.setupNeeded }
+Test-Step 'Passwort festlegen' { (Set-FirstPassword).ok }
 Save-Day 'Beta-Testeintrag Sandbox'
 Test-Step 'Eintrag speichern und lesen' { (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 $r = Invoke-Api POST '/api/backups/run' $null
@@ -240,8 +240,24 @@ Wait-Health | Out-Null
 Login
 Test-Step 'Nach Neuinstallation: altes Passwort, Eintrag da' { (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
-
 Copy-Item "$data\logs\server.log" "$out\server.log" -ErrorAction SilentlyContinue
+
+# 9 first setup of the new version: only with the code from the data folder, which the app window brings along (ADR 0017; 09-ersteinrichtung.png: no field for the code)
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 2
+Rename-Item $data "$data-alt"
+Start-Process -FilePath $exe
+Wait-Health | Out-Null
+Start-Sleep -Seconds 10
+Save-Screen '09-ersteinrichtung'
+$script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Test-Step 'Ersteinrichtung ohne Code abgelehnt (403)' { try { Invoke-Api POST '/api/setup' @{ password = $password } | Out-Null; $false } catch { [int]$_.Exception.Response.StatusCode -eq 403 } }
+Test-Step 'App-Fenster öffnet die Seite mit dem Code, kein Code in der Befehlszeile' { $w = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=' }); $w.Count -ge 1 -and $w[0].CommandLine -match '--app=file:///\S+/einrichtung\.html' -and -not ($w | Where-Object { $_.CommandLine -match 'einrichtung=' }) }
+Test-Step 'Code steht nicht im Protokoll' { -not (Select-String -Path "$data\logs\server.log" -Pattern '[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}' -CaseSensitive -Quiet) }
+Test-Step 'Ersteinrichtung mit Code, danach ist die Datei weg' { (Set-FirstPassword).ok -and -not (Test-Path "$data\einrichtung*") }
+Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
+
+Copy-Item "$data\logs\server.log" "$out\server-ersteinrichtung.log" -ErrorAction SilentlyContinue
 Get-ChildItem $prog -Recurse -Depth 1 | Select-Object FullName | Out-File "$out\programmordner.txt" -Encoding UTF8
 Get-ChildItem $data -Recurse -Depth 2 | Where-Object { $_.FullName -notlike "$data\browser*" } | Select-Object FullName, Length | Out-File "$out\datenordner.txt" -Encoding UTF8
 Write-Log "FERTIG, Fehler: $script:fails"

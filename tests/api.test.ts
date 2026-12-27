@@ -43,7 +43,7 @@ describe('Zugriffsschutz', () => {
       (await app.inject({ method: 'GET', url: '/api/health', headers: { host: 'pc.example.ts.net' } })).statusCode,
     ).toBe(200);
   });
-  it('erlaubt die Passwort-Einrichtung nur direkt am PC und nur einmal', async () => {
+  it('erlaubt die Passwort-Einrichtung nur einmal', async () => {
     const { app } = await makeApp();
     const again = await app.inject({
       method: 'POST',
@@ -636,14 +636,8 @@ describe('Herkunftsprüfung hinter Tailscale Serve', () => {
     });
     expect(none.statusCode).toBe(403);
   });
-  it('setzt das Sitzungs-Cookie über HTTPS als Secure und erlaubt dort keine Ersteinrichtung', async () => {
+  it('setzt das Sitzungs-Cookie über HTTPS als Secure', async () => {
     const { app } = await makeApp();
-    const s = await app.inject({
-      method: 'GET',
-      url: '/api/session',
-      headers: { host: 'pc.example.ts.net' },
-    });
-    expect(s.json().setupAllowed).toBe(false);
     const l = await app.inject({
       method: 'POST',
       url: '/api/login',

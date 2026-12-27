@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from '../server/app.ts';
+import { hasPassword, setPassword } from '../server/auth.ts';
 import { type Deployment, loadConfig } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import type { Fetch } from '../server/updateFeed.ts';
@@ -62,6 +63,7 @@ const home = process.argv[4] || mkdtempSync(join(tmpdir(), 'lp-update-e2e-'));
 const deployment: Deployment = process.argv[3] === 'docker' ? 'docker' : 'windows';
 const cfg = { ...loadConfig(home, { backupTargets: [], port }), port, deployment };
 const db = openDb(join(home, 'lernpilot.db'));
+if (!hasPassword(db)) setPassword(db, 'update-e2e-only');
 const app = await buildApp(db, cfg, {
   webRoot: join(repo, 'dist'),
   updates: {

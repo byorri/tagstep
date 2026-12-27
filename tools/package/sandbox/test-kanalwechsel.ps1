@@ -1,5 +1,5 @@
 ﻿# Runs inside Windows Sandbox (fresh Windows, here with network): the change from the private to the public update channel
-# with the very packages meant for users. The published older version, connected to the private channel, takes the signed
+# with the very packages meant for users. The published older version (up to 0.7.0-beta.6 connected to the private channel) takes the signed
 # files of the new one ("Heruntergeladenes Update prüfen"), installs them and restarts. Then: data kept, the old access
 # gone, the public repository searched without a sign-in, a normal restart, a hard stop, the backup of before the
 # update restored and undone. The older version is never asked to search: its GitHub access is made up here.
@@ -16,6 +16,7 @@ $oldVersion = ((Split-Path $Old -Leaf) -replace '\.exe$' -split '-Setup-')[1]
 $newVersion = ((Split-Path $New -Leaf) -replace '\.exe$' -split '-Setup-')[1]
 $text = 'Kanalwechsel: Eintrag mit Bild'
 $access = "$data\updates\github-anmeldung.json"
+$private = $oldVersion -match '-beta\.[1-6]$'
 function Restart-App([switch]$hard) {
   if ($hard) { Get-Process LernPilot, node -ErrorAction SilentlyContinue | Stop-Process -Force } else { Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait }
   Wait-Gone node | Out-Null
@@ -37,14 +38,16 @@ Test-Step "Installation $oldVersion (Exit 0)" { (Install $Old 'desktopicon,autos
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Invoke-Api POST '/api/setup' @{ password = $password } | Out-Null
+Set-FirstPassword | Out-Null
 Send-Picture
 Save-Entry $text
 Test-Step "$(Get-Version): Eintrag mit Bild gespeichert" { (Get-Version) -eq $oldVersion -and (Test-Data) }
-& "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data
-$stored = $LASTEXITCODE -eq 0
-$s = Get-Status
-Test-Step 'Mit dem privaten Kanal verbunden (erfundener Zugang)' { $stored -and (Test-Path $access) -and $s.login.offered -and $s.login.connected }
+if ($private) {
+  & "$prog\runtime\node.exe" C:\test\zugang.mjs $prog $data
+  $stored = $LASTEXITCODE -eq 0
+  $s = Get-Status
+  Test-Step 'Mit dem privaten Kanal verbunden (erfundener Zugang)' { $stored -and (Test-Path $access) -and $s.login.offered -and $s.login.connected }
+}
 
 # 2 the update itself
 $s = Send-Manifest $Manifest

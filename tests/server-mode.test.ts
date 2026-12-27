@@ -1,7 +1,7 @@
 // Self-hosted server (Docker, ADR 0008): configuration from the environment, first setup with a one-time code from
 // the server's log, and a lock in the data folder that other containers on the same volume see too.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { buildApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { acquireLock, releaseLock, runningServer } from '../server/instance.ts';
-import { newSetupCode, SETUP_CODE_FILE } from '../server/setupCode.ts';
+import { newSetupCode, SETUP_CODE_FILE, SETUP_PAGE_FILE } from '../server/setupCode.ts';
 
 const home = () => mkdtempSync(join(tmpdir(), 'lernpilot-server-'));
 afterEach(() => vi.unstubAllEnvs());
@@ -63,7 +63,7 @@ describe('Ersteinrichtung mit Einrichtungscode', () => {
   it('von außen nur mit dem richtigen Code, danach ist der Code weg', async () => {
     const { h, app, code } = await make();
     const s = await app.inject({ method: 'GET', url: '/api/session', headers: remote, remoteAddress: '172.18.0.1' });
-    expect(s.json()).toMatchObject({ setupNeeded: true, setupAllowed: false, setupWithCode: true });
+    expect(s.json()).toMatchObject({ setupNeeded: true, setupWithCode: true });
     expect((await setup(app, { password: 'geheim-123' })).statusCode).toBe(403);
     expect((await setup(app, { password: 'geheim-123', code: 'AAAA-AAAA-AAAA' })).statusCode).toBe(403);
     const ok = await setup(app, { password: 'geheim-123', code: code.toLowerCase().replaceAll('-', ' ') });
@@ -72,46 +72,72 @@ describe('Ersteinrichtung mit Einrichtungscode', () => {
     expect(existsSync(join(h, SETUP_CODE_FILE))).toBe(false);
     expect((await setup(app, { password: 'anderes-123', code })).statusCode).toBe(409);
   });
-  it('Raten wird gebremst, auch mit dem richtigen Code danach', async () => {
+  it('falsche Codes sperren den Besitzer nicht aus, weder hier noch bei der Anmeldung danach', async () => {
     const { app, code } = await make();
-    for (let i = 0; i < 10; i++) await setup(app, { password: 'geheim-123', code: `ZZZZ-ZZZZ-ZZ${i}Z` });
-    const r = await setup(app, { password: 'geheim-123', code });
-    expect(r.statusCode).toBe(429);
+    for (let i = 0; i < 12; i++)
+      expect((await setup(app, { password: 'geheim-123', code: `ZZZZ-ZZZZ-ZZ${i}Z` })).statusCode).toBe(403);
+    expect((await setup(app, { password: 'geheim-123', code })).statusCode).toBe(200);
+    const login = { method: 'POST', url: '/api/login', headers: remote, remoteAddress: '172.18.0.1' } as const;
+    expect((await app.inject({ ...login, payload: { password: 'geheim-123' } })).statusCode).toBe(200);
   });
-  it('ein selbst gesetzter Tailscale-Kopf umgeht die Bremse nicht', async () => {
+  it('auch am PC selbst nur mit Code: localhost erreicht jedes Konto und jede Portweiterleitung', async () => {
     const { app, code } = await make();
-    for (let i = 0; i < 10; i++)
-      await app.inject({
+    const local = (payload: object) =>
+      app.inject({
         method: 'POST',
         url: '/api/setup',
-        headers: { ...remote, 'tailscale-user-login': `x${i}@example.org` },
-        payload: { password: 'geheim-123', code: 'ZZZZ-ZZZZ-ZZZZ' },
-        remoteAddress: '172.18.0.1',
+        headers: { host: 'localhost:8460', origin: 'http://localhost:8460' },
+        payload,
       });
-    expect((await setup(app, { password: 'geheim-123', code })).statusCode).toBe(429);
+    expect((await local({ password: 'geheim-123' })).statusCode).toBe(403);
+    expect((await local({ password: 'geheim-123', code })).statusCode).toBe(200);
   });
-  it('am PC selbst wie bisher ohne Code', async () => {
-    const { app } = await make();
-    const r = await app.inject({
-      method: 'POST',
-      url: '/api/setup',
-      headers: { host: 'localhost:8460', origin: 'http://localhost:8460' },
-      payload: { password: 'geheim-123' },
-    });
-    expect(r.statusCode).toBe(200);
-  });
-  it('ohne Code (Windows-App, Entwicklung) bleibt die Einrichtung von außen gesperrt', async () => {
+  // the running server itself, because which start creates a code is decided in main.ts
+  it.each([
+    ['Windows-App', { LERNPILOT_DEPLOYMENT: 'windows', LERNPILOT_CONTROL: 'x'.repeat(32) }, 'LERNPILOT_READY'],
+    ['Installation aus dem Quellcode', {}, 'einrichtungscode.txt'],
+  ])('%s: verlangt den Code und nennt ihn nur dort, wo er gebraucht wird', async (_, env, last) => {
     const h = home();
-    const app = await buildApp(
-      openDb(join(h, 'lernpilot.db')),
-      loadConfig(h, { allowedHosts: ['notizen.example.org'] }),
-      {
-        webRoot: join(h, 'no-web'),
-      },
-    );
-    expect((await setup(app, { password: 'geheim-123', code: 'AAAA-AAAA-AAAA' })).statusCode).toBe(403);
-    const s = await app.inject({ method: 'GET', url: '/api/session', headers: remote, remoteAddress: '172.18.0.1' });
-    expect(s.json().setupWithCode).toBe(false);
+    const child = spawn(process.execPath, ['server/main.ts'], {
+      env: { ...process.env, LERNPILOT_HOME: h, LERNPILOT_PORT: 'auto', ...env },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    try {
+      let output = '';
+      await new Promise<void>((resolve) =>
+        child.stdout.on('data', (d) => {
+          output += d;
+          if (output.includes(last)) resolve();
+        }),
+      );
+      const url = `http://localhost:${JSON.parse(readFileSync(join(h, 'config.json'), 'utf8')).port}`;
+      const code = /[A-Z2-9]{4}(-[A-Z2-9]{4}){2}/.exec(readFileSync(join(h, SETUP_CODE_FILE), 'utf8'))?.[0] ?? '';
+      // the starter logs the output, so there the page brings the code
+      const page = existsSync(join(h, SETUP_PAGE_FILE)) ? readFileSync(join(h, SETUP_PAGE_FILE), 'utf8') : '';
+      expect([output.includes(code), page.includes(`${url}/#einrichtung=${code}"`)]).toEqual(
+        last === 'LERNPILOT_READY' ? [false, true] : [true, false],
+      );
+      const set = async (body: object) =>
+        (
+          await fetch(`${url}/api/setup`, {
+            method: 'POST',
+            headers: { Origin: url, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: 'geheim-123', ...body }),
+          })
+        ).status;
+      expect(await set({})).toBe(403);
+      expect(await set({ code })).toBe(200);
+      expect(readdirSync(h).filter((f) => f.startsWith('einrichtung'))).toEqual([]);
+    } finally {
+      child.kill();
+    }
+  });
+  it('ein Server ohne Code lässt keine Einrichtung zu', async () => {
+    const h = home();
+    const app = await buildApp(openDb(join(h, 'lernpilot.db')), loadConfig(h), { webRoot: join(h, 'no-web') });
+    const headers = { host: 'localhost:8460', origin: 'http://localhost:8460' };
+    const payload = { password: 'geheim-123', code: '' };
+    expect((await app.inject({ method: 'POST', url: '/api/setup', headers, payload })).statusCode).toBe(403);
   });
 });
 

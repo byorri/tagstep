@@ -13,7 +13,11 @@ Beschreibung der neuesten Version bei GitHub. GitHub erhält dabei die üblichen
 dein GitHub-Konto. Mitschriften, Bilder und Lernstand werden nie übertragen. Solange du weder suchst noch
 verbindest, baut Tagstep keine Verbindung zu GitHub auf.
 
-**Mit GitHub verbinden** (nur nötig, solange die Beta nicht öffentlich ist): Tagstep zeigt einen Code, den du auf
+**Ab 0.7.0-beta.7 ohne Anmeldung:** Tagstep sucht im öffentlichen Repository `byorri/tagstep` und löscht einen
+gespeicherten GitHub-Zugang beim ersten Start. Solange dort noch keine Version veröffentlicht ist, meldet die Suche
+„Du hast die neueste Version.“ Neue Versionen bekommst du bis dahin als Dateien und prüfst sie wie unter *Ohne Verbindung zu GitHub*.
+
+**Mit GitHub verbinden** (nur bis 0.7.0-beta.6): Tagstep zeigt einen Code, den du auf
 `github.com/login/device` mit deinem eingeladenen Konto eingibst. Die Verbindung darf nur die Beta-Versionen lesen.
 Der Zugang liegt in `%LOCALAPPDATA%\LernPilotApp\updates\github-anmeldung.json`, verschlüsselt mit dem Datenschutz von
 Windows (DPAPI): Nur dein Windows-Konto auf diesem PC kann ihn lesen. In Sicherungen, Sicherungsdateien, Exporten und
