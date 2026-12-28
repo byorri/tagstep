@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { Block } from '../../../../shared/document.ts';
+import { showVersion } from '../../editor/convert.ts';
 import { documentOf, type LpEditor } from '../../editor/schema.tsx';
 import { notifySaved } from '../../lib/events.ts';
 import { DaySync, LOADING, type SyncState } from '../../sync.ts';
@@ -42,7 +43,7 @@ export function useDaySync(date: string, editorRef: RefObject<LpEditor | null>) 
         if (!editor) return;
         applyingRemote.current = true;
         try {
-          editor.replaceBlocks(editor.document, (remoteDoc.length ? remoteDoc : [{ type: 'paragraph' }]) as never);
+          showVersion(editor, remoteDoc);
         } finally {
           applyingRemote.current = false;
         }

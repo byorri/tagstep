@@ -66,7 +66,8 @@ function textRange(doc: Node, id: string): { from: number; to: number } | null {
   return found[0] ?? null;
 }
 
-const DONE = 'lp-converted';
+/** a change of kinds that is meant: the guard in convertKeys lets it pass */
+const MEANT = 'lp-meant';
 
 function apply(editor: LpEditor, plan: Plan, keepSelection: boolean) {
   const { selection } = editor.prosemirrorState;
@@ -77,7 +78,7 @@ function apply(editor: LpEditor, plan: Plan, keepSelection: boolean) {
   }));
   editor.transact((tr) => closeHistory(tr));
   editor.transact((tr) => {
-    tr.setMeta(DONE, true);
+    tr.setMeta(MEANT, true);
     for (const r of plan.replace) editor.replaceBlocks(r.ids, r.with as never);
     for (const { id, ...block } of plan.update) editor.updateBlock(id, block as never);
     const first = textRange(tr.doc, plan.result[0]);
@@ -102,6 +103,15 @@ function apply(editor: LpEditor, plan: Plan, keepSelection: boolean) {
       editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, wanted.anchor, wanted.head)));
     }),
   );
+}
+
+/** Shows another version of the whole day, from another device or an earlier one: whatever changed its kind there did so
+ * on purpose. Stopped by the guard, the old text would stay here and be sent as the newest version. */
+export function showVersion(editor: LpEditor, doc: unknown[]): void {
+  editor.transact((tr) => {
+    tr.setMeta(MEANT, true);
+    editor.replaceBlocks(editor.document, (doc.length ? doc : [{ type: 'paragraph' }]) as never);
+  });
 }
 
 export type ConvertRequest = { to: ConvertTo; losses: string[]; sources: string[]; run: () => void };
@@ -206,7 +216,7 @@ export function convertKeys(getEditor: () => LpEditor | null) {
           key: new PluginKey('lp-convert-guard'),
           filterTransaction: (tr) => {
             const editor = getEditor();
-            if (!editor || !tr.docChanged || tr.getMeta(DONE) || tr.getMeta('history$')) return true;
+            if (!editor || !tr.docChanged || tr.getMeta(MEANT) || tr.getMeta('history$')) return true;
             const turned = turnedMarker(tr);
             if (!turned) return true;
             const { id, now, typed } = turned;

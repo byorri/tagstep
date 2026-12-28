@@ -2068,6 +2068,55 @@ await step(
   },
 );
 
+await step(
+  'Andere Blockart auf einem anderen Gerät, bei einem Konflikt und in einer früheren Version: alles kommt an',
+  async () => {
+    // the marker holds a source: changed here that would be kept as text, but this is a version from somewhere else
+    const marked = (id, text) => B(id, 'callout', text, { kind: 'erklaerung', source: 'Lehrbuch Seite 12' });
+    const day = '2026-10-09';
+    const put = (doc, date = day) =>
+      page.evaluate(
+        async ([d, blocks, format]) => {
+          const { revision } = await (await fetch('/api/days/' + d)).json();
+          const headers = { 'Content-Type': 'application/json' };
+          const body = JSON.stringify({ format, baseRevision: revision ?? 0, doc: blocks });
+          const r = await fetch('/api/days/' + d, { method: 'PUT', headers, body });
+          if (!r.ok) throw new Error('nicht gespeichert: ' + r.status);
+        },
+        [date, doc, DOC_FORMAT],
+      );
+    const arrived = async (lines, where, date = day) => {
+      await editor().getByText(lines[1].split(' paragraph ')[1]).waitFor({ timeout: 8000 });
+      assert(!(await question().isVisible()), where + ': Rückfrage zu einer Änderung, die nicht hier gemacht wurde');
+      await page.waitForTimeout(1500); // what the editor holds now would be saved by then
+      same(await outline(date), lines, where);
+    };
+    await openDay(day, [marked('w1', 'Closures'), B('w2', 'paragraph', 'Zweite Zeile')]);
+    await put([B('w1', 'paragraph', 'Anderswo umgewandelt'), B('w2', 'paragraph', 'Anderswo ergänzt')]);
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); // asks the server now
+    await arrived(['w1 paragraph Anderswo umgewandelt', 'w2 paragraph Anderswo ergänzt'], 'anderes Gerät');
+
+    await openDay(day, [marked('w1', 'Closures'), B('w2', 'paragraph', 'Zweite Zeile')]);
+    await put([B('w1', 'paragraph', 'Anderswo umgewandelt'), B('w2', 'paragraph', 'Anderswo weiter')]);
+    await cursorIn('w2');
+    await page.keyboard.type('Hier getippt');
+    await arrived(['w1 paragraph Anderswo umgewandelt', 'w2 paragraph Anderswo weiter'], 'Konflikt');
+    await page.locator('.lp-banner', { hasText: 'anderen Gerät' }).waitFor();
+
+    const other = '2026-10-12';
+    await put([B('v1', 'paragraph', 'Früher nur Text'), B('v2', 'paragraph', 'Frühere Zeile')], other);
+    await openDay(other, [marked('v1', 'Closures'), B('v2', 'paragraph', 'Zweite Zeile')]);
+    await page.getByRole('button', { name: 'Versionen', exact: true }).click();
+    const versions = page.getByRole('dialog', { name: /^Versionen vom/ });
+    await versions.locator('.lp-versions__list button').first().click();
+    await versions.locator('pre', { hasText: 'Frühere Zeile' }).waitFor();
+    await versions.getByRole('button', { name: 'Diese Version wiederherstellen' }).click();
+    await versions.getByText('Wiederhergestellt.').waitFor();
+    await versions.getByRole('button', { name: 'Schließen' }).click();
+    await arrived(['v1 paragraph Früher nur Text', 'v2 paragraph Frühere Zeile'], 'frühere Version', other);
+  },
+);
+
 await step('Umwandeln auf dem Handy (390 px, Touch): Werkzeugleiste, Blockmenü und Rückfrage passen', async () => {
   const b = await chromium.launch(browserOpts);
   try {

@@ -25,7 +25,8 @@ ersten Zeile die Werkzeugleiste, und eine Markierung verlor ihre Quelle ohne Hin
 4. **Eine Quelle bleibt als Text:** „(Quelle: Video 3.4)“ am Ende des Blocks. Unter Markierungen bleibt sie in ihrem Feld und sichtbar.
 5. **Ein Wächter für die Wege von BlockNote.** Rücktaste am Blockanfang, „- “, „## “ und das Menü hinter „/“ wandeln ohne Tagstep um. Hat die
    Markierung eine Quelle, einen Termin, einen Status oder einen Bezug, hält `filterTransaction` diese Änderung an und führt sie über `convert()`
-   aus. Entf vor so einer Markierung macht sie zuerst zu Text.
+   aus. Entf vor so einer Markierung macht sie zuerst zu Text. Ein anderer Stand des ganzen Tags (anderes Gerät, Konflikt, frühere Version)
+   ist keine Umwandlung und geht an ihm vorbei (`showVersion`), sonst bliebe der alte Text stehen und ginge als neuester an den Server.
 6. **Termin, Status und Bezug einer Frage** bleiben gespeichert, wenn sie eine andere Markierung wird, gelten dort aber nicht. Wird sie wieder
    eine Frage, sind sie zurück; ein Termin, der inzwischen vorbei ist, wird der nächste Unterrichtstag (Änderung zu ADR 0004).
 7. **Bewertungen bleiben,** solange es den Block gibt, auch wenn er gerade Text ist (`server/review.ts`). Vorher räumte die nächste Bewertung
