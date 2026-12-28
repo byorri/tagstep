@@ -15,12 +15,35 @@ Until then, compare the checksum of the installer with `SHA256SUMS` in the
 | Committer and reviewer | [Orhan Eren](https://github.com/byorri) |
 | Approver for signing requests | [Orhan Eren](https://github.com/byorri) |
 
-- Multi-factor authentication is required for every GitHub account with write access.
-- The `main` branch only changes through pull requests that pass all required checks.
-- Changes proposed by anyone else are reviewed by a committer before they are merged.
-- Code, tests and documentation are created with extensive AI assistance. These changes follow the same path: they pass
-  all required checks, and nothing is merged without the approval of the maintainer. No AI tool can approve a signing
-  request.
+## Safeguards
+
+Some safeguards are enforced by software. Others are rules that the maintainer follows. This page keeps them apart.
+
+**Enforced by GitHub, without exceptions for the maintainer**
+
+- `main` cannot be pushed to directly, overwritten or deleted. It only changes through pull requests.
+- A pull request can only be merged after the four required checks have passed: type check, lint, tests and build on Linux and
+  on Windows, browser tests, and known vulnerabilities in dependencies.
+- The files and the tag of a published release cannot be changed afterwards.
+
+As the owner of the repository, the maintainer could change these settings.
+
+**Enforced by the project's own software**
+
+- Tagstep only offers updates with a valid release signature and a matching checksum, see [Release signature](#release-signature).
+- The release tool refuses to create that signature if a checksum is wrong, if the release tag does not point to the commit
+  the package names, or if the installation test of exactly this installer has not passed.
+- The key for the release signature is encrypted. Using it takes a passphrase that only the maintainer knows.
+
+**Rules without technical enforcement**
+
+- The maintainer approves every merge. GitHub does not check this, because the project has a single maintainer and GitHub
+  does not require a separate review.
+- Code, tests and documentation are created with extensive AI assistance. AI tools may only merge or publish after the
+  maintainer has approved that step. They work with the access the maintainer gives them, so this is a rule and not a technical
+  barrier. AI tools never approve or create a signature.
+- Changes proposed by anyone else are reviewed by the maintainer before they are merged.
+- Every GitHub account with write access uses multi-factor authentication.
 
 ## What gets signed
 
@@ -30,9 +53,12 @@ Until then, compare the checksum of the installer with `SHA256SUMS` in the
 | `LernPilot.exe` | Launcher, installed with the app (the name dates from before the project was renamed) |
 | `unins000.exe` | Uninstaller |
 
-- Only files built from the source code in [this repository](https://github.com/byorri/tagstep) by its GitHub Actions
-  release workflow on GitHub-hosted runners are signed.
-- Every signing request is approved manually, for one specific release.
+These rules will apply to every signature. None of them is enforced by a signing service yet, because none is in use. Once
+that changes, this page will say which of them are enforced.
+
+- Only files built from the source code in [this repository](https://github.com/byorri/tagstep) on GitHub-hosted runners are
+  signed.
+- The maintainer approves every signature manually, for one specific release.
 - Product name and product version are set in every signed file and match the release.
 - Third-party binaries are never signed as Tagstep. The bundled `node.exe` keeps the original signature of the OpenJS
   Foundation.
@@ -99,12 +125,38 @@ weit ist. Bis dahin lässt sich das Setup vor dem Start über seine
 | Änderungen und Prüfung | [Orhan Eren](https://github.com/byorri) |
 | Freigabe jeder Signatur | [Orhan Eren](https://github.com/byorri) |
 
-- Für jedes GitHub-Konto mit Schreibrechten ist die Mehrfaktor-Anmeldung Pflicht.
-- Der Zweig `main` ändert sich nur über Pull Requests, bei denen alle vorgeschriebenen Prüfungen bestanden sind.
-- Vorschläge anderer werden vor der Übernahme geprüft.
-- Code, Tests und Dokumentation entstehen mit umfangreicher KI-Unterstützung. Für diese Änderungen gilt derselbe Weg: Sie
-  bestehen alle vorgeschriebenen Prüfungen, und nichts wird ohne Freigabe der Projektleitung übernommen. Kein KI-Werkzeug kann
-  eine Signatur freigeben.
+## Schutzmaßnahmen
+
+Manche Schutzmaßnahmen erzwingt eine Software, andere sind Regeln, an die sich die Projektleitung hält. Beides steht hier
+getrennt.
+
+**Von GitHub erzwungen, ohne Ausnahme für die Projektleitung**
+
+- In `main` lässt sich nicht direkt schreiben, der Zweig lässt sich weder überschreiben noch löschen. Er ändert sich nur über
+  Pull Requests.
+- Ein Pull Request lässt sich erst übernehmen, wenn die vier vorgeschriebenen Prüfungen bestanden sind: Typen, Lint, Tests und
+  Build unter Linux und unter Windows, Browsertests sowie bekannte Schwachstellen in Abhängigkeiten.
+- Die Dateien und das Tag einer veröffentlichten Version lassen sich nachträglich nicht ändern.
+
+Als Eigentümer des Repositorys könnte die Projektleitung diese Einstellungen ändern.
+
+**Von der eigenen Software erzwungen**
+
+- Tagstep bietet nur Updates mit gültiger Release-Signatur und passender Prüfsumme an, siehe [Release-Signatur](#release-signatur).
+- Das Release-Werkzeug verweigert diese Signatur, wenn eine Prüfsumme nicht stimmt, das Tag nicht auf den Commit zeigt, den das
+  Paket nennt, oder der Installationstest mit genau diesem Setup nicht bestanden ist.
+- Der Schlüssel für die Release-Signatur ist verschlüsselt. Benutzen lässt er sich nur mit einer Passphrase, die allein die
+  Projektleitung kennt.
+
+**Regeln ohne technischen Zwang**
+
+- Die Projektleitung gibt jede Übernahme frei. GitHub prüft das nicht, denn das Projekt hat nur eine verantwortliche Person, und
+  GitHub verlangt keine gesonderte Freigabe.
+- Code, Tests und Dokumentation entstehen mit umfangreicher KI-Unterstützung. KI-Werkzeuge dürfen nur übernehmen
+  oder veröffentlichen, was die Projektleitung vorher freigegeben hat. Sie arbeiten mit den Zugängen, die sie von ihr bekommen.
+  Das ist deshalb eine Regel und keine technische Sperre. Eine Signatur geben KI-Werkzeuge nie frei und erstellen sie nie.
+- Vorschläge anderer prüft die Projektleitung vor der Übernahme.
+- Jedes GitHub-Konto mit Schreibrechten nutzt die Mehrfaktor-Anmeldung.
 
 ## Was signiert wird
 
@@ -114,9 +166,12 @@ weit ist. Bis dahin lässt sich das Setup vor dem Start über seine
 | `LernPilot.exe` | Startprogramm der installierten App (der Name stammt aus der Zeit vor der Umbenennung) |
 | `unins000.exe` | Deinstallationsprogramm |
 
-- Signiert werden nur Dateien, die der Release-Workflow (GitHub Actions) aus dem Quellcode [dieses
-  Repositorys](https://github.com/byorri/tagstep) auf Rechnern von GitHub gebaut hat.
-- Jede Signatur wird von Hand für genau eine Version freigegeben.
+Diese Regeln gelten künftig für jede Signatur. Noch erzwingt sie kein Signaturdienst, weil keiner im Einsatz ist. Ändert sich
+das, steht hier, welche davon erzwungen werden.
+
+- Signiert werden nur Dateien, die aus dem Quellcode [dieses Repositorys](https://github.com/byorri/tagstep) auf Rechnern von
+  GitHub gebaut wurden.
+- Die Projektleitung gibt jede Signatur von Hand für genau eine Version frei.
 - Produktname und Produktversion stehen in jeder signierten Datei und stimmen mit der Version überein.
 - Programme anderer Hersteller werden nie als Tagstep signiert. Die mitgelieferte `node.exe` behält die Signatur der
   OpenJS Foundation.
