@@ -94,15 +94,25 @@ function apply(editor: LpEditor, plan: Plan, keepSelection: boolean) {
   });
   editor.transact((tr) => closeHistory(tr));
   editor.focus();
-  // React draws a new marker a moment later. Until then its text is not on the page, the browser cuts the marked text
-  // short, and ProseMirror takes that over: the selection is set once more, unless something was written meanwhile
-  const { doc, selection: wanted } = editor.prosemirrorState;
-  requestAnimationFrame(() =>
+  keepSelectionUntilDrawn(editor);
+}
+
+/** React draws a new marker a moment later. Until then its text is not on the page, the browser cuts the marked text
+ * short, and ProseMirror takes that over. Once the text is there, the selection is set again, in the editor and on the
+ * page, unless something was written meanwhile. */
+function keepSelectionUntilDrawn(editor: LpEditor) {
+  const view = editor.prosemirrorView;
+  const { doc, selection: wanted } = view.state;
+  const next = (frames: number) =>
     requestAnimationFrame(() => {
-      if (editor.prosemirrorState.doc !== doc || editor.prosemirrorState.selection.eq(wanted)) return;
-      editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, wanted.anchor, wanted.head)));
-    }),
-  );
+      if (view.isDestroyed || view.state.doc !== doc) return;
+      const drawn = [wanted.anchor, wanted.head].every((pos) => view.domAtPos(pos).node.isConnected);
+      if (!drawn && frames > 0) return next(frames - 1);
+      if (!view.state.selection.eq(wanted))
+        editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, wanted.anchor, wanted.head)));
+      if (view.hasFocus()) view.focus(); // also when only the page has lost it and ProseMirror has not noticed yet
+    });
+  next(60);
 }
 
 /** Shows another version of the whole day, from another device or an earlier one: whatever changed its kind there did so

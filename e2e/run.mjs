@@ -1653,6 +1653,11 @@ const question = () => page.getByRole('dialog', { name: /umwandeln\?$/ });
 const editorJson = () =>
   // the document as the editor holds it, for "exactly as before"
   page.evaluate(() => document.querySelector('.bn-editor').innerHTML.replace(/ (class|style)="[^"]*"/g, ''));
+const editorShows = async (expected) => {
+  // markers and the colours of code are drawn a moment after the document has changed
+  for (let tries = 0; tries < 20 && (await editorJson()) !== expected; tries++) await page.waitForTimeout(100);
+  return (await editorJson()) === expected;
+};
 
 await step('Umwandeln im Blockmenü: alle zehn Typen und zurück, Haken, Kennung und Eingerücktes bleiben', async () => {
   const D = '2026-08-03';
@@ -1745,9 +1750,9 @@ await step(
     await shot('41-satz-als-merksatz');
     const changed = await editorJson();
     await page.keyboard.press('Control+z');
-    assert((await editorJson()) === before, 'einmal Strg+Z stellt nicht alles wieder her');
+    assert(await editorShows(before), 'einmal Strg+Z stellt nicht alles wieder her');
     await page.keyboard.press('Control+y');
-    assert((await editorJson()) === changed, 'Strg+Y stellt die Umwandlung nicht wieder her');
+    assert(await editorShows(changed), 'Strg+Y stellt die Umwandlung nicht wieder her');
     // writing goes on behind the passage and replaces nothing
     await cursorIn('wc');
     await toolOf('Überschrift').click();
@@ -1809,6 +1814,7 @@ await step(
       B('mc', 'heading', 'drei', { level: 3 }),
       B('md', 'paragraph', 'bleibt'),
     ]);
+    await page.locator('[data-id="mr"] pre code span').first().waitFor(); // the colours of the code come a moment later
     const before = await editorJson();
     // to the very start of the next line: that line is not meant
     await markFrom('ma', 1, 'md', 0);
@@ -1827,9 +1833,9 @@ await step(
     );
     const changed = await editorJson();
     await page.keyboard.press('Control+z');
-    assert((await editorJson()) === before, 'einmal Strg+Z stellt nicht alles wieder her');
+    assert(await editorShows(before), 'einmal Strg+Z stellt nicht alles wieder her');
     await page.keyboard.press('Control+y');
-    assert((await editorJson()) === changed, 'Strg+Y stellt die Umwandlung nicht wieder her');
+    assert(await editorShows(changed), 'Strg+Y stellt die Umwandlung nicht wieder her');
     await page.keyboard.press('Control+z');
     // the block menu says how many it means
     await markFrom('ma', 0, 'mk', 3);
@@ -1839,7 +1845,7 @@ await step(
     const code = await outline(D);
     assert(code.startsWith('ma codeBlock eins\nzwei\n  zwei a\nmi image'), 'Codeblock: ' + code);
     await page.keyboard.press('Control+z');
-    assert((await editorJson()) === before, 'Strg+Z nach dem Zusammenfassen');
+    assert(await editorShows(before), 'Strg+Z nach dem Zusammenfassen');
     await outline(D);
     const ids = [...JSON.stringify((await serverDay(D)).doc).matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
     assert(new Set(ids).size === ids.length, 'doppelte Kennungen');
@@ -1958,11 +1964,18 @@ await step(
     await types.nth(9).waitFor();
     assert((await types.count()) === 10, `${await types.count()} Typen in der schwebenden Leiste`);
     await page.getByRole('menuitem', { name: 'Tipp', exact: true }).click();
-    await select('Tipp').waitFor();
-    assert((await page.evaluate(() => String(getSelection()))).includes('Zeile 3'), 'Auswahl verloren');
-    await select('Tipp').click();
-    await page.getByRole('menuitem', { name: 'Aufzählung', exact: true }).click();
-    await select('Aufzählung').waitFor();
+    // several times in a row: whether a new marker was drawn in time used to depend on the moment
+    let shown = 'Tipp';
+    for (const next of ['Aufzählung', 'Merksatz', 'Normaler Text', 'Tipp', 'Aufzählung', 'Merksatz', 'Aufzählung']) {
+      await select(shown).waitFor();
+      await page.waitForTimeout(300);
+      const marked = await page.evaluate(() => String(getSelection()));
+      assert(marked.includes('Zeile 2') && marked.includes('Zeile 3'), `${shown}: Auswahl verloren: ${marked}`);
+      await select(shown).click();
+      await page.getByRole('menuitem', { name: next, exact: true }).click();
+      shown = next;
+    }
+    await select(shown).waitFor();
     const lines = (await outline(D)).split('\n');
     assert(
       lines[2].startsWith('s2 bulletListItem') &&
