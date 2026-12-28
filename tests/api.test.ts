@@ -75,6 +75,28 @@ describe('Zugriffsschutz', () => {
         .statusCode,
     ).toBe(429);
   });
+  it.each([
+    ['dieser PC', '127.0.0.'],
+    ['dieser PC über IPv4 in IPv6', '::ffff:127.0.0.'],
+    ['ein Gerät mit IPv6', '2001:db8:1:2::'],
+    ['ein Gerät mit ausgeschriebener IPv6', '2001:db8:1:2:a:b:c:'],
+  ])('bremst Rateversuche auch mit wechselnder Absenderadresse: %s', async (_name, prefix) => {
+    const { app } = await makeApp();
+    const login = async (remoteAddress: string, password: string) =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/login',
+          headers: { host: 'localhost:8430', origin: ORIGIN },
+          payload: { password },
+          remoteAddress,
+        })
+      ).statusCode;
+    for (let i = 1; i <= 10; i++) expect(await login(`${prefix}${i}`, 'falsch')).toBe(401);
+    expect(await login(`${prefix}99`, 'geheim-123')).toBe(429);
+    // another device is not held back
+    expect(await login('192.168.1.20', 'geheim-123')).toBe(200);
+  });
 });
 
 describe('Speichern und Konflikte', () => {
