@@ -73,7 +73,10 @@ $u = Invoke-Api POST '/api/updates/check' $null
 # exactly that one
 $known = (Get-Content "$prog\app\product.json" -Raw -Encoding UTF8 | ConvertFrom-Json).release.keys.id
 $foreign = 'd177a970641b88ec' -notin $known -and $u.error.kind -eq 'ungueltig' -and $u.error.message -like '*Unbekannter Signaturschlüssel d177a970641b88ec.'
-Test-Step "Suche im öffentlichen Kanal ohne Anmeldung ($(if ($u.error) { $u.error.message } elseif ($u.offer) { "angeboten: $($u.offer.version)" } else { 'keine neuere Version' }))" { $u.lastCheck -and (-not $u.error -or $foreign) }
+# until this release is public the channel still holds an older one: the app that just took this one refuses it as a replay
+$older = if ($u.error.message -match 'Manifest abgelehnt: veraltet \(Freigabe (\d+)') { [int]$Matches[1] -lt $m.sequence } else { $false }
+$replay = $older -and $u.error.kind -eq 'ungueltig' -and -not $u.offer -and [System.IO.File]::ReadAllText("$data\updates\status.json") -match ('"beta":\s*' + $m.sequence + '\b')
+Test-Step "Suche im öffentlichen Kanal ohne Anmeldung ($(if ($u.error) { $u.error.message } elseif ($u.offer) { "angeboten: $($u.offer.version)" } else { 'keine neuere Version' }))" { $u.lastCheck -and (-not $u.error -or $foreign -or $replay) }
 
 # 4 restart and a hard stop (power cut)
 Save-Entry "$text (nach dem Update)"
