@@ -30,12 +30,12 @@ const hasIPv6 = await listen('::1').then(
 describe('zweite Adresse von localhost', () => {
   const second = '127.0.0.2';
   it('beantwortet dieselben Anfragen wie die erste', async () => {
-    const http = createHttpServer((req, res) => res.end(`${req.url} ${req.socket.remoteAddress}`));
+    const http = createHttpServer((req, res) => res.end(`${req.url === '/api/health'} ${req.socket.remoteAddress}`));
     const s = await takeSecondAddress(http, 0, second);
     if (!s) throw new Error('nicht belegt');
     open.push(s);
     const r = await fetch(`http://${second}:${portOf(s)}/api/health`);
-    expect(await r.text()).toMatch(/^\/api\/health 127\.0\.0\./);
+    expect(await r.text()).toMatch(/^true 127\.0\.0\./);
     // idle connections of the browser do not hold up the end of the server
     const closed = new Promise((resolve) => s.close(resolve));
     http.closeIdleConnections();
