@@ -135,7 +135,7 @@ Keine der Dateien ist in einem Paket enthalten. Für alle vier geprüft:
 | 32 | `js/unvalidated-dynamic-method-call`, `tools/package/sandbox/fenster.mjs:37` | Läuft nur in der Windows-Sandbox ohne Netzwerk, die Paketordner sind dort schreibgeschützt. Die Nummer kommt vom eigenen Testbrowser und wird in einer `Map` nachgeschlagen. Darin stehen nur eigene Funktionen, eine unbekannte Nummer bewirkt nichts. |
 | 33 | `js/unvalidated-dynamic-method-call`, `e2e/run.mjs:2882` | Dieselbe Funktion wie 32, im Browsertest. Läuft in der CI mit dem dort gestarteten Browser. |
 
-## 0.7.0-beta.10, 28.12.2026: 38 und 39
+## 0.7.0-beta.10, 28.12.2026: 38 bis 42
 
 Beide Meldungen erschienen nach dem Merge auf `main`, weil sich `server/routes/session.ts` geändert hatte. Es sind dieselben Stellen wie 18
 und 28: `js/missing-rate-limiting` bei der Anmeldung und beim Ändern des Passworts. 18 und 28 waren als Fehlalarm geschlossen, weil es
@@ -175,3 +175,14 @@ Mittlere Dauer in Millisekunden, unter Linux und auf einem kleinen Windows-PC mi
 
 Tests: `tests/password-guard.test.ts`. Ohne die Korrektur schlagen 16 der 19 fehl. CodeQL kennt nur Bibliotheken zur Begrenzung und meldet
 beide Stellen weiter. Geschlossen werden sie erst mit der Korrektur auf `main`, einzeln und mit Verweis auf diesen Abschnitt.
+
+### Am Pull Request mit der Korrektur: 40 bis 42
+
+Der geänderte Code löste dieselbe Regel, `js/missing-rate-limiting`, noch dreimal aus. Alle drei sind einzeln am Release-Commit `727d017`
+geprüft, die Messungen von 38 und 39 gelten für genau diesen Code.
+
+| Nr. | Stelle | Befund |
+| --- | --- | --- |
+| 40 | `server/app.ts:135`, `app.addHook('onClose', …)` | **Fehlalarm.** Das ist keine Route. Der Aufruf löscht beim Beenden des Servers den Anmeldecode aus dem Datenordner. Gemessen: 300 Anmeldeversuche und 960 weitere Anfragen mit sechs Methoden an acht Adressen lösten ihn kein einziges Mal aus, das Beenden genau einmal. |
+| 41 | `server/routes/session.ts:89`, `POST /api/login` | **Behoben, dieselbe Stelle wie 38.** Die Route fragt als Erstes `PasswordGuard.verify`. Gemessen mit einer neuen Adresse je Versuch: 300 Versuche, 10 geprüft, 290 abgewiesen; am installierten Windows-Paket 100 Versuche, 10 geprüft, 90 abgewiesen. |
+| 42 | `server/routes/session.ts:101`, `POST /api/password` | **Behoben, dieselbe Stelle wie 39.** Nur mit gültiger Sitzung erreichbar, sonst 401. Anmelden, Ändern und Wiederherstellen haben je Sitzung zusammen zehn Versuche, eine kopierte Sitzung bekommt keine weiteren. |
