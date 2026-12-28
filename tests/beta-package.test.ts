@@ -1,7 +1,7 @@
 // Server parts of the standalone Windows app (ADR 0007): port chosen once and kept, stop by token, backup before
 // a schema migration or a version change.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
+import { type AddressInfo, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,16 +15,16 @@ import { newestSnapshot, restoreBackup } from '../server/restore.ts';
 
 const home = () => mkdtempSync(join(tmpdir(), 'lernpilot-beta-'));
 const blockers: Server[] = [];
-const block = (port: number) =>
-  new Promise<void>((resolve, reject) => {
+/** A port taken by another program. Any but AUTO_PORTS: servers in other test files try those at the same time. */
+const takenPort = () =>
+  new Promise<number>((resolve, reject) => {
     const s = createServer();
     s.once('error', reject);
-    s.listen(port, '127.0.0.1', () => resolve());
+    s.listen(0, '127.0.0.1', () => resolve((s.address() as AddressInfo).port));
     blockers.push(s);
   });
-afterEach(async () => {
-  await Promise.all(blockers.splice(0).map((s) => new Promise((r) => s.close(r))));
-});
+const freeAll = () => Promise.all(blockers.splice(0).map((s) => new Promise((r) => s.close(r))));
+afterEach(freeAll);
 
 describe('Port automatisch (LERNPILOT_PORT=auto)', () => {
   it('nimmt den ersten freien Port der Reihe und merkt ihn sich', async () => {
@@ -32,15 +32,18 @@ describe('Port automatisch (LERNPILOT_PORT=auto)', () => {
     const port = await choosePort(h, 0);
     expect(AUTO_PORTS).toContain(port);
     expect(JSON.parse(readFileSync(join(h, 'config.json'), 'utf8')).port).toBe(port);
-    // a second start keeps it, so the browser's offline drafts stay at the same address
-    expect(await choosePort(h, port)).toBe(port);
+  });
+  it('behält den gemerkten Port, damit Entwürfe im Browser unter derselben Adresse bleiben', async () => {
+    const port = await takenPort();
+    await freeAll();
+    expect(await choosePort(home(), port)).toBe(port);
   });
   it('weicht aus, wenn ein fremdes Programm den gemerkten Port belegt, und behält andere Einstellungen', async () => {
     const h = home();
-    writeFileSync(join(h, 'config.json'), JSON.stringify({ port: AUTO_PORTS[0], backupTargets: ['X:\\s'] }));
-    await block(AUTO_PORTS[0]);
-    const port = await choosePort(h, AUTO_PORTS[0]);
-    expect(port).not.toBe(AUTO_PORTS[0]);
+    const taken = await takenPort();
+    writeFileSync(join(h, 'config.json'), JSON.stringify({ port: taken, backupTargets: ['X:\\s'] }));
+    const port = await choosePort(h, taken);
+    expect(port).not.toBe(taken);
     expect(JSON.parse(readFileSync(join(h, 'config.json'), 'utf8'))).toEqual({ port, backupTargets: ['X:\\s'] });
   });
   it('nach einem verlorenen Wettlauf nicht derselbe Port (zweite Installation startet gleichzeitig)', async () => {
