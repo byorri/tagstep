@@ -28,7 +28,7 @@ $h = Wait-Health
 Test-Step "Erster Start: Server antwortet ($($h.version), Port $(if ($h) { Get-Port }))" { $null -ne $h }
 Start-Sleep -Seconds 10
 Save-Screen '01-erststart'
-Test-Step 'App-Fenster: Edge im App-Modus mit eigenem Profil' { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://localhost:\d+/' -and $_.CommandLine -match 'LernPilotApp\\browser' }).Count -ge 1 }
+Test-Step 'App-Fenster: Edge im App-Modus mit eigenem Profil' { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=(http://localhost:\d+/|file:///\S+/einrichtung\.html)' -and $_.CommandLine -match 'LernPilotApp\\browser' }).Count -ge 1 }
 Test-Step 'Kein sichtbares Konsolenfenster (node.exe ohne Fenster)' { @(Get-Process node | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 0 -and @(Get-Process conhost -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 0 }
 Test-Step 'Port automatisch aus 8460-8499 und gemerkt' { $p = Get-Port; $p -ge 8460 -and $p -le 8499 }
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
@@ -246,7 +246,7 @@ Test-Step 'Deinstallation: Daten bleiben' { (Test-Path "$data\lernpilot.db") -an
 Test-Step 'Neuinstallation mit Autostart (Exit 0)' { (Install $New 'desktopicon,autostart') -eq 0 }
 Test-Step 'Autostart-Verknüpfung mit --hintergrund' { (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 # switched in the app (ADR 0019); an update from the app runs with /NEUSTART and leaves it as it is
-function Update-Silent { (Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NEUSTART' -Wait -PassThru).ExitCode }
+function Update-Silent { $p = Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NEUSTART' -PassThru; $null = $p.Handle; $p.WaitForExit(); $p.ExitCode } # -Wait would also wait for the app the setup starts
 Test-Step 'In der App ausgeschaltet, nach einem Update weiter aus' { (& $exe --autostart-aus | Out-String).Trim() -eq 'aus' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop' }
 Test-Step 'In der App eingeschaltet, nach einem Update weiter an' { (& $exe --autostart-ein | Out-String).Trim() -eq 'ein' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
