@@ -131,6 +131,6 @@ Keine der Dateien ist in einem Paket enthalten. Für alle vier geprüft:
 | Nr. | Regel und Stelle | Einschätzung |
 | --- | --- | --- |
 | 30 | `js/incomplete-multi-character-sanitization`, `tests/about.test.ts:19` | Entfernt die Auszeichnung aus selbst erzeugtem HTML, um den sichtbaren Text eines Links zu vergleichen. Das Ergebnis wird nie angezeigt. |
-| 31 | `js/regex-injection`, `e2e/layout.mjs:22` | Das Suchmuster gibt an, wer das Skript auf dem eigenen Rechner startet. Läuft nicht in der CI. |
+| 31 | `js/regex-injection`, `e2e/layout.mjs:22` | Das Suchmuster gibt an, wer das Skript auf dem eigenen Rechner startet. Läuft nicht in der CI. Seit 0.7.0-beta.8 noch einmal gemeldet, als 37, weil sich die Datei geändert hatte. In 0.7.0-beta.9 behoben: einfacher Textvergleich statt Suchmuster. |
 | 32 | `js/unvalidated-dynamic-method-call`, `tools/package/sandbox/fenster.mjs:37` | Läuft nur in der Windows-Sandbox ohne Netzwerk, die Paketordner sind dort schreibgeschützt. Die Nummer kommt vom eigenen Testbrowser und wird in einer `Map` nachgeschlagen. Darin stehen nur eigene Funktionen, eine unbekannte Nummer bewirkt nichts. |
 | 33 | `js/unvalidated-dynamic-method-call`, `e2e/run.mjs:2882` | Dieselbe Funktion wie 32, im Browsertest. Läuft in der CI mit dem dort gestarteten Browser. |
