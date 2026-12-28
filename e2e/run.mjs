@@ -4452,7 +4452,7 @@ await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service
   // plays an older app, types a wrong password or has Windows refuse a change
   const expected = (e) =>
     (/Failed to load resource|net::ERR/.test(e.text) &&
-      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen|Autostart)/.test(
+      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen|Autostart|Andere Blockart)/.test(
         e.step,
       )) ||
     // broken on purpose; React repeats what stopped the page
