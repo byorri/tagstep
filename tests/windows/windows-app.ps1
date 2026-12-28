@@ -345,7 +345,8 @@ try {
       icacls $stage /grant "${account}:(OI)(CI)RX" /T /Q | Out-Null
       $run = {
         param([string]$name, $credential)
-        $cmd = "@echo off`r`nset LERNPILOT_HOME=$data`r`ncd /d $stage\app`r`necho anderes-Passwort-789| `"$node`" `"$script`" --stdin > `"$shared\$name.txt`" 2>&1`r`necho Ende %errorlevel%>> `"$shared\$name.txt`"`r`n"
+        # the target comes first: cmd.exe takes a digit right before >> as the stream to redirect
+        $cmd = "@echo off`r`nset LERNPILOT_HOME=$data`r`ncd /d $stage\app`r`necho anderes-Passwort-789| `"$node`" `"$script`" --stdin > `"$shared\$name.txt`" 2>&1`r`n>> `"$shared\$name.txt`" echo Ende %errorlevel%`r`n"
         [IO.File]::WriteAllText("$shared\$name.cmd", $cmd, [Text.Encoding]::ASCII)
         $p = @{ FilePath = 'cmd.exe'; ArgumentList = '/c', "$shared\$name.cmd"; WorkingDirectory = $shared; Wait = $true; WindowStyle = 'Hidden' }
         if ($credential) { $p.Credential = $credential; $p.LoadUserProfile = $true }
