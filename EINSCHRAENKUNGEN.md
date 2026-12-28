@@ -28,7 +28,7 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
 - **Browser:** Geprüft sind Microsoft Edge und Google Chrome. Firefox ist noch nicht geprüft.
 - **Docker aktualisierst du selbst.** Tagstep zeigt die Befehle, greift aber nicht auf Docker zu.
 - **Zurück mit einem Klick** geht nur, wenn das Setup der vorigen Version in Tagstep vorliegt (beim Laden aus der App
-  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.9 ist es gleich.
+  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.10 ist es gleich.
 - **Abgebrochenes Update:** Geht der PC genau während der Installation aus, startet Tagstep eventuell erst wieder,
   wenn du das Setup noch einmal ausführst. Deine Einträge sind davon nicht betroffen, siehe
   [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md#wenn-ein-update-abbricht).

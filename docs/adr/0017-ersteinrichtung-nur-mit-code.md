@@ -52,4 +52,4 @@ Grenzen:
 
 ## Folgen
 - Bereits eingerichtete Installationen merken nichts davon.
-- Ein anderes Konto auf demselben PC erreicht weiterhin die Anmeldeseite. Dort schützen Passwort und Wartezeit nach Fehlversuchen.
+- Ein anderes Konto auf demselben PC erreicht weiterhin die Anmeldeseite. Dort schützen das Passwort und die Bremse gegen das Raten (ADR 0022).

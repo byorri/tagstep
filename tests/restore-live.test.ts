@@ -434,13 +434,12 @@ describe('Abgebrochener Download', () => {
     const a = await makeApp();
     const call = callOn(a);
     const guess = { password: 'falsch-falsch', current: 'falsch-falsch', next: 'neues-passwort' };
-    for (const [url, wrong] of [
-      ['/api/restore/undo', 403],
-      ['/api/password', 401],
-    ] as const) {
-      for (let i = 0; i < 10; i++) expect((await call('POST', url, guess)).status).toBe(wrong);
-      expect((await call('POST', url, guess)).status).toBe(429);
+    // one count for both: whoever sits at an open session gets ten tries, not ten per form
+    for (let i = 0; i < 5; i++) {
+      expect((await call('POST', '/api/restore/undo', guess)).status).toBe(403);
+      expect((await call('POST', '/api/password', guess)).status).toBe(401);
     }
+    for (const url of ['/api/restore/undo', '/api/password']) expect((await call('POST', url, guess)).status).toBe(429);
   });
 });
 

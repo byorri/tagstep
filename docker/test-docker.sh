@@ -157,6 +157,25 @@ if docker exec "$(dc ps -q lernpilot)" test -e scripts/passwort.ts; then # forgo
   check 'Gestoppter Container ohne Compose: gilt nach dem Start' login
   check 'Gestoppter Container: Eintrag da' is "$(day_text)" 'Docker-Testeintrag'
 fi
+if docker exec "$(dc ps -q lernpilot)" test -e server/passwordGuard.ts; then # guessing the password (ADR 0022)
+  C=$(dc ps -q lernpilot)
+  post_login() { # curl options for another device, then the body: prints the status
+    body=$1
+    shift
+    curl -s -o /dev/null -w '%{http_code}\n' "$@" -X POST -H "Origin: $URL" -H 'Content-Type: application/json' -d "$body" "$URL/api/login"
+  }
+  RIGHT='{"password":"beta-test-123"}'
+  login
+  G=$(i=2; while [ $i -le 41 ]; do post_login "{\"password\":\"geraten-$i\"}" -4 --interface "127.0.0.$i"; i=$((i + 1)); done | sort | uniq -c | awk '{printf "%s x %s ", $2, $1}')
+  check "Passwort raten mit wechselnden Adressen: $G" is "$G" '401 x 10 429 x 30 '
+  api POST /api/logout '{}' >/dev/null
+  check 'Passwort raten: bekanntes Gerät meldet sich trotzdem an' is "$(post_login "$RIGHT" -b "$JAR")" 200
+  check 'Passwort raten: ein neues Gerät wartet' is "$(post_login "$RIGHT")" 429
+  CODE=$(docker exec "$C" cat /data/anmeldecode.txt | sed -n 's/^Anmeldecode: \([A-Z0-9-]*\).*/\1/p')
+  check 'Passwort raten: mit dem Anmeldecode aus dem Container geht es sofort' is "$(post_login "{\"password\":\"beta-test-123\",\"code\":\"$CODE\"}")" 200
+  check 'Passwort raten: Anmeldecode nur für den Benutzer des Containers lesbar (600, 1000)' is "$(docker exec "$C" stat -c '%a %u' /data/anmeldecode.txt)" '600 1000'
+  check 'Passwort raten: Anmeldecode steht nicht im Protokoll' sh -c "! docker logs $C 2>&1 | grep -q -- '$CODE'"
+fi
 env_for "$OLD"
 check "Rückweg auf $OLD" dc up -d
 wait_healthy

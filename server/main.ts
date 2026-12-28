@@ -11,7 +11,7 @@ import { openDb, pruneRevisions } from './db.ts';
 import { noteError } from './errorLog.ts';
 import { acquireLock, inside, redirectedHome, releaseLock } from './instance.ts';
 import { choosePort, takeSecondAddress } from './port.ts';
-import { newSetupCode, removeSetupCode, SETUP_CODE_FILE, writeSetupPage } from './setupCode.ts';
+import { newSetupCode, removeCodes, SETUP_CODE_FILE, writeSetupPage } from './setupCode.ts';
 import { ROOT } from './version.ts';
 
 // set by the Windows starter (ADR 0007); taken out of the environment so nothing passes it on
@@ -89,7 +89,7 @@ if (process.env.LERNPILOT_PORT === 'auto')
     db.close();
     return fail(e.message);
   });
-removeSetupCode(cfg.home); // of a start that ended without cleaning up
+removeCodes(cfg.home); // of a start that ended without cleaning up
 const setupCode = hasPassword(db) ? undefined : newSetupCode(cfg.home);
 let stop: (closeMs?: number, copyMs?: number) => Promise<void> = async () => {};
 const app = await buildApp(db, cfg, {

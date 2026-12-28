@@ -16,7 +16,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
 ## Installieren
 
 1. Auf der Seite [Releases](https://github.com/byorri/tagstep/releases) bei der neuesten Version unter *Assets*
-   `Tagstep-Setup-0.7.0-beta.9.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
+   `Tagstep-Setup-0.7.0-beta.10.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
 2. Doppelklick auf das Setup.
 3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Dem Setup fehlt noch eine Windows-Codesignatur,
    Windows kennt den Herausgeber deshalb nicht. Prüfe erst die Datei, bevor du die Warnung
@@ -26,7 +26,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
    - Diese Zeile einfügen und Enter drücken:
 
      ```powershell
-     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.9.exe).Hash .\SHA256SUMS).Line
+     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.10.exe).Hash .\SHA256SUMS).Line
      ```
 
    - **Erscheint eine Zeile, die mit dem Namen des Setups endet,** hast du genau die Datei von der Release-Seite. Starte das Setup
@@ -99,6 +99,9 @@ Installation wieder verwendet.
   Rechnernamen.
 - Passwort vergessen: Auf der Anmeldeseite **Passwort vergessen?** wählen oder Rechtsklick auf das Tagstep-Symbol im
   Infobereich → **Passwort zurücksetzen …**. Mehr dazu unter [Passwort vergessen](UPDATE-UND-SICHERUNG.md#passwort-vergessen).
+- „Zu viele Fehlversuche“ bei der Anmeldung: 15 Minuten warten, oder am PC Tagstep über das Startmenü neu öffnen. Dieses Fenster nimmt
+  das Passwort sofort an. Für ein anderes Gerät steht der Anmeldecode so lange in `%LOCALAPPDATA%\LernPilotApp\anmeldecode.txt`. Kommen
+  die Versuche nicht von dir, hat ein anderes Konto an diesem PC oder ein Gerät in deinem Netz geraten.
 - „Der Server hat sich nach 90 Sekunden nicht gemeldet“ nach einem Update:
   [das liegt an einer sehr großen Datenbank](UPDATE-UND-SICHERUNG.md#wenn-der-erste-start-zu-lange-dauert).
 - Das Fenster ist leer oder hängt: Tagstep über das Symbol **Beenden** und neu starten.

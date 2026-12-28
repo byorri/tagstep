@@ -1,6 +1,6 @@
 # ADR 0020: Links aus der Windows-App im Standardbrowser
 
-Stand 27.12.2026, für 0.7.0-beta.9.
+Stand 27.12.2026, für 0.7.0-beta.10.
 
 ## Problem
 Das Fenster der Windows-App ist ein App-Fenster von Edge mit eigenem Profil (ADR 0007). Ein Link zu einer fremden Seite öffnet sich deshalb

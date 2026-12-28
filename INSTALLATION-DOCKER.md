@@ -20,12 +20,12 @@ Das Image gibt es noch nicht in einer öffentlichen Registry, sondern als Datei 
 ## Installieren
 
 1. Das Image von der Seite [Releases](https://github.com/byorri/tagstep/releases) laden, als Datei für die Bauart deines
-   Rechners: `lernpilot-0.7.0-beta.9-amd64.tar` (die meisten PCs und NAS mit Intel oder AMD) oder
-   `lernpilot-0.7.0-beta.9-arm64.tar` (Raspberry Pi 4/5, NAS mit ARM-Prozessor). Welche du
+   Rechners: `lernpilot-0.7.0-beta.10-amd64.tar` (die meisten PCs und NAS mit Intel oder AMD) oder
+   `lernpilot-0.7.0-beta.10-arm64.tar` (Raspberry Pi 4/5, NAS mit ARM-Prozessor). Welche du
    brauchst, zeigt `uname -m` (`x86_64` = amd64, `aarch64` = arm64).
 
    ```sh
-   docker load -i lernpilot-0.7.0-beta.9-amd64.tar
+   docker load -i lernpilot-0.7.0-beta.10-amd64.tar
    ```
 
 2. Einen Ordner anlegen, zum Beispiel `lernpilot/`, und `docker-compose.yml` aus demselben Release hineinlegen. Optional auch
@@ -146,7 +146,7 @@ docker compose up -d
 
 Jede Datei bringt neben ihrer Version auch das Tag `lernpilot:beta` mit, und das nimmt `docker-compose.yml`, solange
 in `.env` kein `LERNPILOT_IMAGE` steht. Wer eine feste Version möchte, trägt sie dort ein
-(`LERNPILOT_IMAGE=lernpilot:0.7.0-beta.9`) und ändert sie bei jedem Update. Bis 0.7.0-beta.1 stand sie in der
+(`LERNPILOT_IMAGE=lernpilot:0.7.0-beta.10`) und ändert sie bei jedem Update. Bis 0.7.0-beta.1 stand sie in der
 Vorlage `env.example`; wer sie übernommen hat, setzt sie auf die neue Version oder löscht die Zeile.
 
 **Datei prüfen (freiwillig):** `sha256sum lernpilot-<neue Version>-amd64.tar` muss den Wert ergeben, der in `SHA256SUMS`
@@ -239,6 +239,19 @@ Passwort wieder an. Was ein Gerät noch nicht gesendet hat, bleibt dort und wird
   mit dem Einrichtungscode ein Passwort festlegen und erst danach die letzte Sicherung
   [wiederherstellen](#sichern-und-wiederherstellen). Was nach dieser Sicherung geschrieben wurde, fehlt dann. Das alte Volume behalten, bis alles kontrolliert ist.
 
+## Anmeldung gesperrt
+
+Nach zehn falschen Passwörtern nimmt Tagstep 15 Minuten lang keins mehr an. Geräte, die sich mit dem jetzigen Passwort schon einmal
+angemeldet haben, betrifft das nur, wenn die Fehlversuche von ihnen selbst kamen. Mit dem Anmeldecode geht es sofort. Er steht so lange
+im Container:
+
+```sh
+docker exec lernpilot cat /data/anmeldecode.txt
+```
+
+Nach einem abgewiesenen Versuch zeigt die Anmeldeseite ein Feld dafür. Der Code ersetzt das Passwort nicht. Kommen die Versuche nicht von
+dir, kann jemand anderes die Seite erreichen: Prüfe dann, an welche Adresse der Port in `docker-compose.yml` gebunden ist.
+
 ## Windows-PC mit Docker Desktop
 
 Zum Ausprobieren, wenn Windows das Setup blockiert. Tagstep läuft dann in Docker und wird im Browser
@@ -248,13 +261,13 @@ melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben.
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren (für private Nutzung und Ausbildung
    kostenlos; das Setup ist von Docker signiert und braucht einmal Adminrechte). Docker Desktop starten und warten,
    bis unten links „Engine running“ steht.
-2. Aus der Release-Seite `lernpilot-0.7.0-beta.9-amd64.tar` und `docker-compose.yml` in einen neuen Ordner laden,
+2. Aus der Release-Seite `lernpilot-0.7.0-beta.10-amd64.tar` und `docker-compose.yml` in einen neuen Ordner laden,
    zum Beispiel `Dokumente\Tagstep-Docker`. (Windows-PCs mit ARM-Prozessor, etwa Snapdragon: die `arm64`-Datei.)
 3. Den Ordner im Explorer öffnen, oben in die Adresszeile `powershell` tippen und Enter drücken. In das blaue
    Fenster diese eine Zeile einfügen (Rechtsklick) und Enter drücken:
 
    ```powershell
-   docker load -i lernpilot-0.7.0-beta.9-amd64.tar; docker compose up -d
+   docker load -i lernpilot-0.7.0-beta.10-amd64.tar; docker compose up -d
    ```
 
    Das ist der einzige Befehl. Alles Weitere geht in Docker Desktop mit der Maus.
@@ -295,8 +308,8 @@ und Tagstep kommt als Image, nicht als Programm oder Skript.
 
 - Läuft ohne root (uid 1000), mit schreibgeschütztem Dateisystem und ohne Linux-Sonderrechte. Nur `/data` ist
   beschreibbar.
-- Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort, zu viele Fehlversuche
-  werden gebremst.
+- Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort. Nach zehn
+  Fehlversuchen müssen unbekannte Geräte 15 Minuten warten ([Anmeldung gesperrt](#anmeldung-gesperrt)).
 - Die erste Einrichtung geht nur mit dem Einrichtungscode aus dem Protokoll.
 - Ein vergessenes Passwort lässt sich nur auf dem Docker-Rechner ersetzen. Wer dort Container bedienen darf, kann das und kommt
   auch an die Daten.

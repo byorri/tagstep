@@ -2,7 +2,29 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
-## [0.7.0-beta.9] – 2026-12-28
+## [0.7.0-beta.10] – 2026-12-28
+
+0.7.0-beta.9 wurde nicht veröffentlicht. Bei der letzten Prüfung davor fiel die folgende Sicherheitslücke auf. 0.7.0-beta.10 enthält alles,
+was für beta.9 geplant war, und die Korrektur.
+
+Sicherheit:
+
+Diese Version schließt eine Sicherheitslücke, die auch in 0.7.0-beta.8 und früheren Versionen steckt.
+- **Passwort raten:** Nach zehn falschen Passwörtern gilt eine Pause von 15 Minuten. Sie zählte aber für jede Absenderadresse einzeln. Ein
+  Programm auf demselben PC, auch aus einem anderen Konto, konnte die Adresse ständig wechseln und so ohne Pause weiterraten, etwa 25-mal in
+  der Sekunde. Im Heimnetz ging das nur mit mehreren Adressen. Jetzt zählen alle unbekannten Geräte zusammen, gleich von welcher Adresse.
+- **Besitzer ausgesperrt:** Umgekehrt konnte jemand mit absichtlich falschen Passwörtern auch dich aussperren, wenn eure Anfragen von
+  derselben Adresse kamen, also am selben PC, bei Docker oder hinter einem Reverse-Proxy. Jetzt zählt jedes Gerät für sich, das mit dem
+  jetzigen Passwort schon einmal angemeldet war. Für ein neues Gerät gibt es während einer Sperre einen Anmeldecode auf dem Rechner, auf dem
+  Tagstep läuft. In der Windows-App ist er schon eingetragen, wenn du Tagstep über das Startmenü öffnest.
+- **Eine Zählung für alles:** Anmelden, Passwort ändern und Wiederherstellen teilen sich die Pause. Ein neues Passwort gilt sofort, auch wenn
+  das alte gerade gesperrt ist.
+- **Große Anfragen:** Ohne Anmeldung nimmt Tagstep nur noch kleine Anfragen an.
+
+Was du tun solltest:
+- **Bald aktualisieren,** besonders wenn mehrere Personen ein Konto an diesem PC haben oder andere Geräte Tagstep erreichen.
+- **Ist dein Passwort kurz oder einfach,** ändere es danach in den Einstellungen. Das meldet alle Geräte ab. Tagstep zeigt keine
+  Anmeldeversuche an, ein erfolgreicher wäre dir also nicht aufgefallen.
 
 Neu:
 - **Passwort vergessen:** Ein neues Passwort lässt sich jetzt direkt an dem Rechner festlegen, auf dem Tagstep läuft. In der Windows-App
@@ -33,15 +55,15 @@ Behoben:
   dem Bild.
 - **Links in der Windows-App:** Links zu anderen Seiten öffnen sich jetzt in dem Browser, der in Windows als Standard festgelegt ist, statt
   immer in Edge.
-- **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
 - **Unscharfe Schrift unter Windows:** Bei vergrößerter Anzeige, etwa 150 %, sind die Fenster und Meldungen der Windows-App jetzt scharf.
 
 Das bleibt gleich:
 - Einträge, Bilder, Versionen, Passwort, Einstellungen, Sicherungen und der gewählte Autostart. Es gibt keine Datenumstellung.
+  Angemeldete Geräte bleiben angemeldet.
 
 Update von 0.7.0-beta.3 oder neuer:
-- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.9.exe` von Hand starten.
-- **Docker:** `docker load -i lernpilot-0.7.0-beta.9-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.10.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.10-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
   `.env` ist nichts zu ändern, außer dort steht eine feste Version.
 - **Zurück zu 0.7.0-beta.8** geht mit denselben Daten.
 

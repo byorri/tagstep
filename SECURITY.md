@@ -36,6 +36,8 @@ Punkte umgehen lässt:
 - Code aus der Spielwiese kommt nicht an die Mitschrift, die Sitzung oder das Netz.
 - Die App bietet nur Updates an, deren Beschreibung vom Herausgeber signiert ist und deren Prüfsumme stimmt.
 - Eine hochgeladene Datei oder eine Sicherungsdatei schreibt nie außerhalb des Datenordners.
+- Das Passwort lässt sich nicht durch viele Versuche erraten, auch nicht mit wechselnden Adressen, und wer es versucht, sperrt damit
+  kein Gerät aus, das schon angemeldet war.
 - Ein vergessenes Passwort lässt sich nur mit Schreibzugriff auf den Datenordner ersetzen, nicht über eine Anfrage an den Server.
 
 ## Bekannte Grenzen
@@ -45,6 +47,8 @@ Diese Punkte sind bewusst so und keine Sicherheitslücken:
 - Einträge, Bilder und Sicherungen liegen unverschlüsselt auf der Festplatte. Das Passwort schützt den Zugang über den
   Browser, nicht die Dateien. Den Schutz der Dateien übernehmen das Benutzerkonto und eine Laufwerksverschlüsselung.
 - Programme unter demselben Benutzerkonto und Administratoren des Servers können die Daten lesen und das Passwort ersetzen.
+- Sehr häufige Passwörter wie `12345678` sind trotz der Bremse zu erraten: Alle unbekannten Geräte zusammen haben 960 Versuche am Tag
+  ([ADR 0022](docs/adr/0022-passwort-raten.md)).
 - Tagstep ist nicht dafür gebaut, ohne vorgeschalteten Schutz im Internet zu stehen. Vorgesehen sind der Zugriff am
   selben PC, ein eigenes VPN wie Tailscale oder ein Reverse Proxy mit HTTPS.
 - Das Windows-Setup hat keine Windows-Codesignatur, siehe

@@ -77,10 +77,7 @@ export function deleteSession(db: DatabaseSync, token: string | undefined): void
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
 
-/** Who is counted against password guessing: an address, per password. A new password starts a new count. */
-export const guessKey = (address: string | undefined, stored: string | undefined) => `${address ?? ''} ${stored ?? ''}`;
-
-/** Simple in-memory brake: against password guessing, and for the bug report. */
+/** Simple in-memory brake: against password guessing (passwordGuard.ts), and for the bug report. */
 export class LoginLimiter {
   private fails = new Map<string, number[]>();
   private max: number;
@@ -92,7 +89,8 @@ export class LoginLimiter {
   blocked(key: string): boolean {
     const now = Date.now();
     const list = (this.fails.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    this.fails.set(key, list);
+    if (list.length) this.fails.set(key, list);
+    else this.fails.delete(key);
     return list.length >= this.max;
   }
   fail(key: string): void {

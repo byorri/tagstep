@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.8.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.9.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.8.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.10.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'
@@ -269,7 +269,25 @@ Test-Step 'Ersteinrichtung ohne Code abgelehnt (403)' { try { Invoke-Api POST '/
 Test-Step 'App-Fenster öffnet die Seite mit dem Code, kein Code in der Befehlszeile' { $w = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=' }); $w.Count -ge 1 -and $w[0].CommandLine -match '--app=file:///\S+/einrichtung\.html' -and -not ($w | Where-Object { $_.CommandLine -match 'einrichtung=' }) }
 Test-Step 'Code steht nicht im Protokoll' { -not (Select-String -Path "$data\logs\server.log" -Pattern '[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}' -CaseSensitive -Quiet) }
 Test-Step 'Ersteinrichtung mit Code, danach ist die Datei weg' { (Set-FirstPassword).ok -and -not (Test-Path "$data\einrichtung*") }
+
+# 10 another program guesses the password from ever new addresses (ADR 0022; 10-anmeldecode.png: the sign-in page, no field for the code)
+$guesses = & "$prog\runtime\node.exe" "$PSScriptRoot\raten.mjs" (Get-Port) 100
+Test-Step "Passwort raten, jeder Versuch von einer anderen Adresse: $guesses" { $guesses -eq '401 x 10, 429 x 90' }
+function Get-LoginStatus([string]$code) { try { Invoke-Api POST '/api/login' @{ password = $password; code = $code } | Out-Null; 200 } catch { [int]$_.Exception.Response.StatusCode } }
+Test-Step 'Ein bekanntes Gerät meldet sich trotzdem neu an' { Invoke-Api POST '/api/logout' $null | Out-Null; (Get-LoginStatus) -eq 200 }
+$script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Test-Step 'Ein neues Gerät wartet' { (Get-LoginStatus) -eq 429 }
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 2
+Start-Process -FilePath $exe
+Start-Sleep -Seconds 10
+Save-Screen '10-anmeldecode'
+Test-Step 'App-Fenster bringt den Anmeldecode mit, nicht in der Befehlszeile' { $w = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=' }); $w.Count -ge 1 -and $w[0].CommandLine -match '--app=file:///\S+/einrichtung\.html' -and -not ($w | Where-Object { $_.CommandLine -match 'einrichtung=' }) }
+$code = [regex]::Match((Get-Content "$data\anmeldecode.txt" -Raw), '[A-Z2-9]{4}(-[A-Z2-9]{4}){2}').Value
+Test-Step 'Mit dem Anmeldecode geht es sofort' { (Get-LoginStatus $code) -eq 200 }
+Test-Step 'Anmeldecode steht nicht im Protokoll' { -not (Select-String -Path "$data\logs\server.log" -Pattern $code -SimpleMatch -Quiet) }
 Start-Process -FilePath $exe -ArgumentList '--beenden' -Wait
+Test-Step 'Nach dem Beenden ist der Anmeldecode weg' { -not (Test-Path "$data\anmeldecode.txt") -and -not (Test-Path "$data\einrichtung*") }
 
 Copy-Item "$data\logs\server.log" "$out\server-ersteinrichtung.log" -ErrorAction SilentlyContinue
 Get-ChildItem $prog -Recurse -Depth 1 | Select-Object FullName | Out-File "$out\programmordner.txt" -Encoding UTF8

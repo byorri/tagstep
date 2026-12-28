@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright-core';
 import { nextLessonDay } from '../shared/calendar.ts';
 import { DOC_FORMAT } from '../shared/document.ts';
-import { setupCode } from './setup-code.mjs';
+import { setupCode, signInCode } from './setup-code.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // two browsers side by side: node node_modules/vite/bin/vite.js build, then E2E_BUILT=1 and for the second one also
@@ -1918,6 +1918,42 @@ await step(
     await page.keyboard.press('Backspace');
     assert(!(await question().isVisible()), 'Rückfrage beim Versehen');
     assert((await outline(D)).endsWith('fz paragraph Ende'), 'Versehen: ' + (await outline(D)));
+    // a slow PC draws the change later than the next key or click: the cursor stays where that one put it, and
+    // marked text is not marked again, or the next letter would replace all of it
+    const link = { type: 'link', href: 'https://example.org/', content: [T('Link')] };
+    const text = [B('fb', 'paragraph', 'davor'), B('fy', 'paragraph', [T('fett', { bold: true }), T(' und '), link])];
+    const marked = 'fy merksatz fett und <Link> / fz merksatz Ende';
+    for (const [mark, tool, move, key, expected] of [
+      [
+        false,
+        'Frage',
+        () => page.keyboard.press('Home'),
+        'Backspace',
+        'fb paragraph davor / fy paragraph fett und <Link> / fz paragraph Ende',
+      ],
+      [
+        true,
+        'Control+Shift+Digit2',
+        () => cursorIn('fb').then(() => page.keyboard.press('End')),
+        '!',
+        `fb paragraph davor! / ${marked}`,
+      ],
+      [true, 'Control+Shift+Digit2', () => page.keyboard.press('ArrowRight'), '!', `fb paragraph davor / ${marked}!`],
+    ]) {
+      await openDay(D, [...text, B('fz', 'paragraph', 'Ende')]);
+      if (mark) await markFrom('fy', 0, 'fz', 4);
+      else await cursorIn('fz');
+      await page.evaluate(() => {
+        const draw = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 300);
+      });
+      await (mark ? page.keyboard.press(tool) : toolOf(tool).click());
+      await move();
+      await page.waitForTimeout(500);
+      await page.keyboard.press(key);
+      const now = (await outline(D)).replaceAll('\n', ' / ');
+      assert(now === expected, 'langsam gezeichnet: ' + now);
+    }
   },
 );
 
@@ -4404,6 +4440,62 @@ await step(
   },
 );
 
+await step('Anmeldung gesperrt: bekannter Browser kommt hinein, ein neues Handy mit dem Anmeldecode', async () => {
+  const b = await chromium.launch(browserOpts);
+  const known = await (await b.newContext()).newPage();
+  await watch(known);
+  const signIn = async (p) => {
+    await p.getByLabel('Passwort').fill(TEST_PASSWORD);
+    await p.getByRole('button', { name: 'Anmelden' }).click();
+  };
+  await known.goto(BASE);
+  await signIn(known);
+  await known.locator('.lp-dayhead h1').waitFor();
+  await known.context().clearCookies({ name: 'lp_session' }); // signed out, but the same device
+  // someone else guesses, not from a page: there the refusals would count as errors in the console
+  for (let i = 0; i < 12; i++)
+    await fetch(`${BASE}/api/login`, {
+      method: 'POST',
+      headers: { Origin: BASE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: `geraten-${i}` }),
+    });
+  await known.goto(BASE);
+  await known.reload();
+  await signIn(known);
+  await known.locator('.lp-dayhead h1').waitFor();
+
+  const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+  const phone = await (await b.newContext({ ...iphone })).newPage();
+  await watch(phone);
+  await phone.goto(BASE);
+  assert((await phone.getByLabel('Anmeldecode').count()) === 0, 'Code wird ohne Sperre verlangt');
+  await signIn(phone);
+  await phone.getByRole('alert').getByText('Zu viele Fehlversuche. Bitte 15 Minuten warten.').waitFor();
+  await phone.getByText('in der Datei anmeldecode.txt im Datenordner').waitFor();
+  await phone.evaluate(AXE);
+  const axe = await phone.evaluate(async () =>
+    (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(
+      (v) => `${v.id} ${v.nodes[0]?.target}`,
+    ),
+  );
+  assert(axe.length === 0, 'axe: ' + axe.join('; '));
+  await shot('33-anmeldung-gesperrt-handy', phone);
+  await phone.getByLabel('Anmeldecode').fill('AAAA-BBBB-CCCC');
+  await signIn(phone);
+  await phone.getByText('Der Anmeldecode stimmt nicht oder gilt nicht mehr.').waitFor();
+  await phone.getByLabel('Anmeldecode').fill(signInCode(HOME));
+  await signIn(phone);
+  await phone.locator('.lp-dayhead h1').waitFor();
+  // as the starter of the Windows app opens its window: nobody has to type the code
+  const app = await (await b.newContext()).newPage();
+  await watch(app);
+  await app.goto(`${BASE}/#einrichtung=${signInCode(HOME)}`);
+  await signIn(app);
+  await app.locator('.lp-dayhead h1').waitFor();
+  assert(!app.url().includes('einrichtung='), 'Code steht noch in der Adresse');
+  await b.close();
+});
+
 // last of the steps with notes: it changes the password and signs every device out
 await step('Passwort vergessen: Hinweis auf dem Handy, neues am Rechner, Ungesendetes kommt an', async () => {
   const D = '2026-11-24'; // a day no other step writes to
@@ -4465,7 +4557,7 @@ await step('Keine Fehler und Warnungen in der Browser-Konsole (Seite und Service
   // plays an older app, types a wrong password or has Windows refuse a change
   const expected = (e) =>
     (/Failed to load resource|net::ERR/.test(e.text) &&
-      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen|Autostart|Andere Blockart)/.test(
+      /^(Verbindungsabbruch|Browser-Neustart|Zwei Geräte|Konflikt|Zweites Sicherungsziel|Ältere App|Sicherungsdatei|Passwort vergessen|Anmeldung gesperrt|Autostart|Andere Blockart)/.test(
         e.step,
       )) ||
     // broken on purpose; React repeats what stopped the page

@@ -6,15 +6,14 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { today } from '../../shared/calendar.ts';
-import { guessKey, LoginLimiter, verifyPassword } from '../auth.ts';
 import { localBackupDir } from '../backup.ts';
 import { type BackupCheck, checkBackup, listSnapshots } from '../backupCheck.ts';
 import { extractBackupFile, workDir, writeBackupFile } from '../backupFile.ts';
 import type { Config } from '../config.ts';
-import { getSetting } from '../db.ts';
 import { noteError } from '../errorLog.ts';
 import { HttpError } from '../errors.ts';
 import { filesDir } from '../files.ts';
+import type { PasswordGuard } from '../passwordGuard.ts';
 import {
   applyRestore,
   lastRestore,
@@ -32,7 +31,7 @@ const CHECK_VALID_MS = 60 * 60_000;
 type Pending = { id: string; dir: string; prepared: PreparedRestore; at: number; manifestAt?: string };
 
 /** The restore dialog: sources, check, apply, undo; and the backup file to download (ADR 0010). */
-export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cfg: Config): void {
+export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cfg: Config, guard: PasswordGuard): void {
   // leftovers of a server that stopped during a check or a download: nothing in there is needed any more
   rmSync(join(cfg.home, 'tmp'), { recursive: true, force: true });
   let pending: Pending | null = null;
@@ -52,17 +51,9 @@ export function registerRestoreRoutes(app: FastifyInstance, db: DatabaseSync, cf
       busy = false;
     }
   };
-  const limiter = new LoginLimiter();
   const confirm = (req: FastifyRequest, password: unknown) => {
-    const stored = getSetting(db, 'password');
-    const client = guessKey(req.socket.remoteAddress, stored);
-    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     // 403, not 401: a wrong password here must not look like a lost sign-in to the app
-    if (!stored || typeof password !== 'string' || !verifyPassword(password, stored)) {
-      limiter.fail(client);
-      throw new HttpError(403, 'Das Passwort stimmt nicht.');
-    }
-    limiter.reset(client);
+    if (!guard.verify(req, password)) throw new HttpError(403, 'Das Passwort stimmt nicht.');
   };
 
   const plan = (p: Pending) => {
