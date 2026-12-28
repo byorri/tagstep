@@ -19,6 +19,7 @@ import { type Deployment, loadConfig } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { loginFile, writeGrant } from '../server/githubLogin.ts';
 import { sha256 } from '../server/release.ts';
+import { newSetupCode } from '../server/setupCode.ts';
 import type { Fetch } from '../server/updateFeed.ts';
 import { Updates, updatesDir } from '../server/updates.ts';
 import type { Vault } from '../server/windowsVault.ts';
@@ -552,8 +553,10 @@ describe('update routes', () => {
     const cfg = { ...loadConfig(home, { backupTargets: [] }), deployment: 'windows' as const };
     const db = openDb(join(home, 'lernpilot.db'));
     const lines: string[] = [];
+    const setupCode = newSetupCode(home);
     const app = await buildApp(db, cfg, {
       webRoot: join(home, 'no-web'),
+      setupCode,
       updates: {
         installed: '0.7.0-beta.2',
         product: { appId: 'APP', release: { releaseRepository: REPO, keys: [KEY.key] } },
@@ -566,7 +569,7 @@ describe('update routes', () => {
       method: 'POST',
       url: '/api/setup',
       headers: { host: 'localhost:8430', origin: ORIGIN },
-      payload: { password: 'geheim-123' },
+      payload: { password: 'geheim-123', code: setupCode },
     });
     const h = { host: 'localhost:8430', origin: ORIGIN, cookie: String(r.headers['set-cookie']).split(';')[0] };
     return { app, h, lines };

@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { png, seedNotes } from '../tests/notes-fixture.ts';
+import { setupCode } from './setup-code.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [OLD, NEW] = process.argv.slice(2).map((dir) => resolve(dir));
@@ -100,7 +101,9 @@ try {
     cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
     return { status: r.status, json: await r.json().catch(() => null) };
   };
-  await call('POST', '/api/setup', { password: PASSWORD });
+  // versions up to 0.7.0-beta.7 need no code
+  const code = existsSync(join(HOME, 'einrichtungscode.txt')) ? setupCode(HOME) : '';
+  await call('POST', '/api/setup', { password: PASSWORD, code });
   await seedNotes(call);
   await browser();
   await page.getByLabel('Passwort').fill(PASSWORD);

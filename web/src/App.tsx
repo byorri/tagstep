@@ -40,9 +40,6 @@ import { TopicsView } from './views/TopicsView.tsx';
 export type Session = {
   authenticated: boolean;
   setupNeeded: boolean;
-  setupAllowed: boolean;
-  /** another device may set the first password with the code from the server's log (Docker) */
-  setupWithCode?: boolean;
   version: string;
 };
 

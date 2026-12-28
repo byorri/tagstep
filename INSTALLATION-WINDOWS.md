@@ -4,7 +4,8 @@ Tagstep ist ein Lerntagebuch: ein Eintrag pro Unterrichtstag, mit Bildern, Code-
 einer Spielwiese für HTML, CSS und JavaScript. Deine Einträge bleiben auf deinem PC. Es gibt kein Konto, keine Cloud und keine
 KI-Dienste. Nach neuen Versionen sucht Tagstep nur, wenn du es möchtest ([UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md)).
 
-Solange die Beta geschlossen ist, sind die Pakete nur mit einem eingeladenen GitHub-Konto erreichbar.
+Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschränkungen](EINSCHRAENKUNGEN.md) und richte ein
+[zweites Sicherungsziel](UPDATE-UND-SICHERUNG.md#sicherungen) ein, wenn du damit im Alltag arbeitest.
 
 ## Voraussetzungen
 
@@ -14,21 +15,33 @@ Solange die Beta geschlossen ist, sind die Pakete nur mit einem eingeladenen Git
 
 ## Installieren
 
-1. Auf der Seite **Releases** dieses Repositorys bei der neuesten Version unter *Assets*
-   `Tagstep-Setup-0.7.0-beta.6.exe` herunterladen. Wer möchte, prüft die Datei: In PowerShell
-   `Get-FileHash .\Tagstep-Setup-0.7.0-beta.6.exe` ausführen, der angezeigte Wert muss (klein geschrieben) in
-   `SHA256SUMS` neben dem Dateinamen stehen.
+1. Auf der Seite [Releases](https://github.com/byorri/tagstep/releases) bei der neuesten Version unter *Assets*
+   `Tagstep-Setup-0.7.0-beta.8.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
 2. Doppelklick auf das Setup.
-3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Das liegt daran, dass die Beta noch nicht
-   digital signiert ist. Windows kennt den Herausgeber deshalb nicht. Hast du die Datei von der Release-Seite
-   geladen und stimmt die Prüfsumme: **Weitere Informationen** → **Trotzdem ausführen**. Kommt die Datei aus einer
-   anderen Quelle: nicht ausführen.
+3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Dem Setup fehlt noch eine Windows-Codesignatur,
+   Windows kennt den Herausgeber deshalb nicht. Prüfe erst die Datei, bevor du die Warnung
+   übergehst (**Nicht ausführen** schließt sie):
+
+   - Im Explorer den Ordner mit beiden Dateien öffnen, oben in die Adresszeile `powershell` tippen und Enter drücken.
+   - Diese Zeile einfügen und Enter drücken:
+
+     ```powershell
+     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.8.exe).Hash .\SHA256SUMS).Line
+     ```
+
+   - **Erscheint eine Zeile, die mit dem Namen des Setups endet,** hast du genau die Datei von der Release-Seite. Starte das Setup
+     noch einmal und wähle **Weitere Informationen** → **Trotzdem ausführen**.
+   - **Erscheint nichts,** ist die Datei unvollständig oder verändert. Führe sie nicht aus, lösche sie und lade sie neu. Bleibt es
+     dabei, melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben.
+
+   Die Prüfsumme zeigt, dass beim Laden nichts verändert wurde. Eine digitale Signatur ersetzt sie nicht. Kommt das Setup aus einer
+   anderen Quelle als der Release-Seite, führe es nicht aus.
 
    **Intelligente App-Steuerung (Smart App Control):** Ist sie auf deinem PC eingeschaltet, bricht das Setup mit
    „Fehler 4551: Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert“ ab. Das ist eine bekannte
-   Einschränkung der Beta: Windows lässt dort nur digital signierte Programme zu, und die Beta ist nicht signiert.
-   Bitte schalte deswegen **keine** Schutzfunktion aus. Nimm stattdessen die Docker-Variante
-   ([INSTALLATION-DOCKER.md](INSTALLATION-DOCKER.md)). Ob die Funktion bei dir an ist, siehst
+   Einschränkung der Beta: Windows lässt dort nur bekannte oder mit Codesignatur versehene Programme zu.
+   Bitte schalte deswegen **keine** Schutzfunktion aus. Einen geprüften anderen Weg gibt es noch nicht, die Anleitung für
+   [Docker Desktop](INSTALLATION-DOCKER.md#windows-pc-mit-docker-desktop) ist auf echten PCs noch ungeprüft. Ob die Funktion bei dir an ist, siehst
    du unter *Windows-Sicherheit → App- & Browsersteuerung → Intelligente App-Steuerung* (nur ansehen, nichts ändern).
 4. Das Setup fragt nur, ob es eine Desktop-Verknüpfung (empfohlen) und einen Autostart (optional) anlegen soll.
    Installiert wird in deinen Benutzerordner.
@@ -70,7 +83,11 @@ Installation wieder verwendet.
 
 - Tagstep zeigt beim Start eine Meldung mit dem Grund und dem Pfad zum Protokoll
   (`%LOCALAPPDATA%\LernPilotApp\logs\server.log`). Melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben,
-  mit der Meldung und dem Protokoll. Das Protokoll enthält keine Einträge, nur technische Meldungen.
+  mit der Meldung im Wortlaut. Das Protokoll bitte nicht anhängen: Es enthält keine Einträge, aber vielleicht Ordnerpfade und
+  Rechnernamen.
+- Passwort vergessen: [so kommst du wieder an deine Einträge](UPDATE-UND-SICHERUNG.md#passwort-vergessen-windows-app).
+- „Der Server hat sich nach 90 Sekunden nicht gemeldet“ nach einem Update:
+  [das liegt an einer sehr großen Datenbank](UPDATE-UND-SICHERUNG.md#wenn-der-erste-start-zu-lange-dauert).
 - Das Fenster ist leer oder hängt: Tagstep über das Symbol **Beenden** und neu starten.
 - Tagstep startet nach einem abgebrochenen Update nicht mehr:
   [Wenn ein Update abbricht](UPDATE-UND-SICHERUNG.md#wenn-ein-update-abbricht). Deine Einträge sind davon nicht betroffen.

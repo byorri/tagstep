@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright-core';
 import { nextLessonDay } from '../shared/calendar.ts';
 import { DOC_FORMAT } from '../shared/document.ts';
+import { setupCode } from './setup-code.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // two browsers side by side: node node_modules/vite/bin/vite.js build, then E2E_BUILT=1 and for the second one also
@@ -154,14 +155,27 @@ const pngBytes = (p, color, w = 320, h = 200) =>
   );
 
 // ---------- scenarios ----------
-await step('Einrichtung: Passwort direkt am Server-PC festlegen', async () => {
+await step('Einrichtung: ohne Code abgelehnt, aus der Windows-App ohne Abtippen', async () => {
   await page.goto(BASE);
+  await page.getByLabel('Einrichtungscode').waitFor();
+  // not from the page: there the refusal would count as an error in the console
+  const noCode = await fetch(`${BASE}/api/setup`, {
+    method: 'POST',
+    headers: { Origin: BASE, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: TEST_PASSWORD }),
+  });
+  assert(noCode.status === 403, `Einrichtung ohne Code: ${noCode.status}`);
+  // as the starter opens the window
+  await page.goto(`${BASE}/#einrichtung=${setupCode(HOME)}`);
+  await page.reload();
   const maker = page.getByRole('link', { name: 'byorri., Entwicklerwebsite' });
   assert((await maker.getAttribute('href')) === 'https://byorri.dev/', 'Entwicklermarke führt woanders hin');
   await page.getByLabel('Neues Passwort (mindestens 8 Zeichen)').fill(TEST_PASSWORD);
   await page.getByLabel('Passwort wiederholen').fill(TEST_PASSWORD);
+  assert((await page.getByLabel('Einrichtungscode').count()) === 0, 'Code wird trotzdem verlangt');
   await page.getByRole('button', { name: 'Passwort festlegen' }).click();
   await page.locator('.lp-dayhead h1').waitFor();
+  assert(!page.url().includes('einrichtung='), 'Code steht noch in der Adresse');
 });
 
 await step('Heute ist Einstieg, Testtag 14.12. vollständig mit 5 Bildern', async () => {

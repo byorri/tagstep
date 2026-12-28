@@ -12,7 +12,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'test-results', 'updates');
 mkdirSync(OUT, { recursive: true });
 const AXE = readFileSync(join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8');
-const PASSWORD = 'update-e2e-only'; // test value for a throwaway data folder
+const PASSWORD = 'update-e2e-only'; // set by update-server.ts, only for its throwaway data folder
 const results = [];
 
 function startServer(port, mode, home = '', installed = '') {
@@ -60,7 +60,6 @@ const expect = (ok, what) => {
 async function signedIn(browser, base, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...opts });
   const headers = { origin: base };
-  await ctx.request.post(`${base}/api/setup`, { data: { password: PASSWORD }, headers });
   await ctx.request.post(`${base}/api/login`, { data: { password: PASSWORD }, headers });
   const page = await ctx.newPage();
   const errors = [];

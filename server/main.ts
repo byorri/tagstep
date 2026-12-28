@@ -1,4 +1,5 @@
 import { accessSync, constants, rmSync, writeFileSync } from 'node:fs';
+import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP_NAME } from '../shared/product.ts';
@@ -9,8 +10,8 @@ import { type Config, defaultHome, loadConfig, refuseProductionPort } from './co
 import { openDb, pruneRevisions } from './db.ts';
 import { noteError } from './errorLog.ts';
 import { acquireLock, inside, redirectedHome, releaseLock } from './instance.ts';
-import { choosePort } from './port.ts';
-import { newSetupCode } from './setupCode.ts';
+import { choosePort, takeSecondAddress } from './port.ts';
+import { newSetupCode, removeSetupCode, SETUP_CODE_FILE, writeSetupPage } from './setupCode.ts';
 import { ROOT } from './version.ts';
 
 // set by the Windows starter (ADR 0007); taken out of the environment so nothing passes it on
@@ -88,8 +89,8 @@ if (process.env.LERNPILOT_PORT === 'auto')
     db.close();
     return fail(e.message);
   });
-// a server nobody reaches at localhost (Docker) is set up from another device with a code from its log
-const setupCode = !hasPassword(db) && deployment === 'docker' ? newSetupCode(cfg.home) : undefined;
+removeSetupCode(cfg.home); // of a start that ended without cleaning up
+const setupCode = hasPassword(db) ? undefined : newSetupCode(cfg.home);
 let stop: (closeMs?: number, copyMs?: number) => Promise<void> = async () => {};
 const app = await buildApp(db, cfg, {
   logger: false,
@@ -115,32 +116,41 @@ const backup = async () => {
 
 // in auto mode another program (or a second installation started at the same moment) may take the port between
 // the check and here: then the next free one, which choosePort stores
+let second: Server | null = null;
 const listen = async (tries: number): Promise<void> => {
   try {
+    // before the first address, because only this one can be let go again
+    if (cfg.host === '127.0.0.1' || cfg.host === '0.0.0.0') second = await takeSecondAddress(app.server, cfg.port);
     await app.listen({ port: cfg.port, host: cfg.host });
   } catch (e) {
+    second?.close();
+    second = null;
     if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || process.env.LERNPILOT_PORT !== 'auto' || !tries) throw e;
     cfg.port = await choosePort(cfg.home, 0, cfg.port);
     return listen(tries - 1);
   }
 };
 try {
+  await app.ready();
   await listen(5);
 } catch (e) {
   db.close();
   fail(
     (e as NodeJS.ErrnoException).code === 'EADDRINUSE'
-      ? `Port ${cfg.port} ist schon belegt. Läuft ${APP_NAME} bereits, dann einfach http://localhost:${cfg.port} öffnen. Sonst belegt ein anderes Programm den Port.`
+      ? // not this installation, which would hold the data lock: nobody should sign in there
+        `Port ${cfg.port} ist schon belegt, von einem anderen Programm oder einer zweiten Installation. Bitte dort nicht anmelden, sondern das andere Programm beenden und ${APP_NAME} neu starten.`
       : `Der Server lässt sich nicht starten: ${(e as Error).message}`,
   );
 }
 rmSync(START_ERROR, { force: true });
 console.log(`${APP_NAME} ${VERSION} läuft: http://localhost:${cfg.port}  (Daten: ${cfg.home})`);
-// the starter waits for this line (LernPilot.exe reads the server's output)
-if (setupCode)
+// the starter logs this output, and opens the window with the page instead
+if (setupCode && fromStarter) writeSetupPage(cfg.home, cfg.port, setupCode);
+else if (setupCode)
   console.log(
-    `Noch kein Passwort festgelegt. Einrichtungscode für die erste Anmeldung: ${setupCode}\n(gilt bis zum nächsten Neustart, steht auch in ${cfg.home}/einrichtungscode.txt)`,
+    `Noch kein Passwort festgelegt. Einrichtungscode für die erste Anmeldung: ${setupCode}\n(gilt bis zum nächsten Neustart, steht auch in ${join(cfg.home, SETUP_CODE_FILE)})`,
   );
+// the starter waits for this line (LernPilot.exe reads the server's output)
 if (fromStarter) console.log(`LERNPILOT_READY ${JSON.stringify({ port: cfg.port, version: VERSION })}`);
 
 setTimeout(() => void backup(), 20_000);
@@ -156,7 +166,8 @@ stop = async (closeMs = 5_000, copyMs = 20_000) => {
   clearInterval(timer);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   // open requests: a "Jetzt sichern" may wait for a slow share
-  await Promise.race([app.close(), wait(closeMs)]);
+  const secondClosed = new Promise<void>((resolve) => (second ? second.close(() => resolve()) : resolve()));
+  await Promise.race([Promise.all([app.close(), secondClosed]), wait(closeMs)]);
   // backup() writes the local snapshot synchronously first; only the copy to extra targets is cut short
   await Promise.race([backup(), wait(copyMs)]);
   db.close();

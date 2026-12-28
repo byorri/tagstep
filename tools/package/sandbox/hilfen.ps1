@@ -142,6 +142,13 @@ function Find-Dialog([string]$title, [int]$seconds = 30) {
 function Invoke-DialogButton($window, [int]$id) { [Dlg]::Click($window, $id); Start-Sleep -Seconds 2 }
 function Get-DialogText($window) { [Dlg]::Static($window) }
 
+# the first password; versions up to 0.7.0-beta.7 have no setup code
+function Set-FirstPassword {
+  $body = @{ password = $password }
+  $file = "$data\einrichtungscode.txt"
+  if (Test-Path $file) { $body.code = [regex]::Match((Get-Content $file -Raw), '[A-Z2-9]{4}(-[A-Z2-9]{4}){2}').Value }
+  Invoke-Api POST '/api/setup' $body
+}
 function Login { $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession; Invoke-Api POST '/api/login' @{ password = $password } | Out-Null }
 function Get-DayText { ((Invoke-Api GET '/api/days/2026-12-15' $null).doc | ForEach-Object { $_.content.text }) -join ' ' }
 function Save-Day([string]$text) {

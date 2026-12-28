@@ -2,7 +2,7 @@
 # test versions from tools/package/sandbox/update-testpakete.mjs. 0.7.0-beta.3 as published (the last one named
 # LernPilot), then 0.7.0-beta.6 (Tagstep) by hand; in the app: manipulated files refused, a setup Windows will not
 # start, --beenden installs nothing, the full update to beta.7 (from there without a GitHub sign-in), the backup of
-# before restored, back to beta.6 and forward again, a setup killed half-way, beta.8 and the way back to beta.7.
+# before restored, back to beta.6 and forward again, a setup killed half-way, beta.8, the way back to beta.7 and beta.8 again.
 # C:\pkg = test packages (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --update
 . "$PSScriptRoot\hilfen.ps1"
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Save-Logs; Stop-Computer -Force }
@@ -22,7 +22,7 @@ Test-Step 'Installation 0.7.0-beta.3 (Exit 0)' { (Install 'LernPilot-Setup-0.7.0
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Invoke-Api POST '/api/setup' @{ password = $password } | Out-Null
+Set-FirstPassword | Out-Null
 Send-Picture
 Save-Entry $text
 Test-Step 'beta.3: Eintrag mit Bild gespeichert' { Test-Data }
@@ -175,13 +175,31 @@ Login
 $s = Get-Status
 Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.8' -and (Test-Data) }
 
-# 8 the way back to beta.7 (its setup was kept), from the app
+# 8 the way back to beta.7 (its setup was kept) and beta.8 again, from the app with its window open: it closes and comes back
+function Get-Window { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://localhost:' -and $_.CommandLine -match 'LernPilotApp\\browser' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1 -ExpandProperty ProcessId }
+Test-Step 'Tagstep belegt beide Adressen von localhost, sonst keine' { ((Get-NetTCPConnection -State Listen -LocalPort (Get-Port)).LocalAddress | Sort-Object) -join ' ' -eq '127.0.0.1 ::1' }
 Test-Step "Rückweg zu 0.7.0-beta.7 angeboten ($($s.rollback.reason))" { $s.rollback.version -eq '0.7.0-beta.7' -and $s.rollback.possible }
+Start-Process -FilePath $exe
+Start-Sleep -Seconds 15
+$window = Get-Window
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'vorher' } | Out-Null
 $s = Wait-Result $since 300 'rueckweg'
 Test-Step "Zurück auf 0.7.0-beta.7 aus der App ($(Get-Version))" { $s -and $s.result.ok -and $s.result.target -eq 'vorher' -and (Get-Version) -eq '0.7.0-beta.7' }
 Test-Step 'Nach dem Rückweg: Eintrag und Bild erhalten' { Test-Data }
+Start-Sleep -Seconds 10
+$again = Get-Window
+Test-Step "Fenster beim Installieren geschlossen, danach neu geöffnet ($window, $again)" { $window -and $again -and $window -ne $again }
+Send-Manifest 'beta8' | Out-Null
+Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.8.exe' | Out-Null
+$since = Get-Date
+Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
+$s = Wait-Result $since 300 'wieder-beta8'
+Test-Step "Update aus der App von 0.7.0-beta.7 auf 0.7.0-beta.8 ($(Get-Version)): Eintrag, Bild und Passwort erhalten" { $s -and $s.result.ok -and $s.result.from -eq '0.7.0-beta.7' -and (Get-Version) -eq '0.7.0-beta.8' -and (Test-Data) }
+Start-Sleep -Seconds 10
+$window = Get-Window
+Test-Step "Fenster nach dem Update wieder da ($window)" { $window -and $window -ne $again }
+Save-Screen '20-nach-update-beta8'
 
 # 9 nothing secret in the status file, and the access that step 6 deleted did not come back
 Test-Step 'Kein Zugang gespeichert, Statusdatei ohne Token' { -not (Test-Path "$data\updates\github-anmeldung.json") -and -not (Select-String -Path "$data\updates\status.json" -Pattern 'token' -Quiet) }

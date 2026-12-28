@@ -33,9 +33,9 @@ Ohne Autostart: `.\install-lernpilot.cmd -NoAutostart`.
 
 Das Skript markiert den Ordner als Installation (`.lernpilot-production`). Nur ein so markierter Ordner nutzt `%LOCALAPPDATA%\LernPilot` und Port 8430; jede andere Kopie braucht `LERNPILOT_HOME` und `LERNPILOT_PORT`. So öffnet ein Entwicklungsstand nie versehentlich die echten Daten.
 
-## 2. Passwort festlegen (nur direkt am Server-PC)
+## 2. Passwort festlegen
 
-http://localhost:8430 öffnen und ein Passwort festlegen. Die Einrichtung ist absichtlich nur am Server-PC selbst möglich. **Erst danach** Schritt 3 ausführen.
+http://localhost:8430 öffnen, den Einrichtungscode eingeben und ein Passwort festlegen. Der Code steht im Fenster des Servers und in `%LOCALAPPDATA%\LernPilot\einrichtungscode.txt`. Er gilt bis zum nächsten Neustart. So kann kein anderes Konto auf dem PC die Einrichtung übernehmen. **Erst danach** Schritt 3 ausführen.
 
 ## 3. Laptop und Handy über Tailscale (optional)
 

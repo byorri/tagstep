@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { buildApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
+import { newSetupCode } from '../server/setupCode.ts';
 
 export const ORIGIN = 'http://localhost:8430';
 
@@ -12,14 +13,15 @@ export async function makeApp(extra: { backupTargets?: string[]; home?: string; 
   const home = extra.home ?? mkdtempSync(join(tmpdir(), 'lernpilot-test-'));
   const cfg = loadConfig(home, { backupTargets: extra.backupTargets ?? [] });
   const db = openDb(join(home, 'lernpilot.db'));
-  const app = await buildApp(db, cfg, { webRoot: join(home, 'no-web') });
+  const setupCode = newSetupCode(home);
+  const app = await buildApp(db, cfg, { webRoot: join(home, 'no-web'), setupCode });
   const password = extra.password ?? 'geheim-123';
-  // first password from "localhost", then log in
+  // first password with the code, on a second start log in
   let r = await app.inject({
     method: 'POST',
     url: '/api/setup',
     headers: { host: 'localhost:8430', origin: ORIGIN },
-    payload: { password },
+    payload: { password, code: setupCode },
   });
   if (r.statusCode === 409)
     r = await app.inject({

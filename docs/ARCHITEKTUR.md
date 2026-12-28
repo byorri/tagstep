@@ -139,8 +139,8 @@ flowchart TD
 - **Anmeldung:** Ein Endpunkt braucht eine Sitzung, wenn er nicht ausdrücklich ausgenommen ist. Entschieden wird nach der
   zugeordneten Route, nicht nach der Adresse, wie sie gesendet wurde. Das Passwort liegt nur als scrypt-Hash vor,
   Sitzungen nur als Hash ihres Schlüssels. Nach mehreren Fehlversuchen gilt eine Wartezeit.
-- **Ersteinrichtung:** Das erste Passwort lässt sich nur direkt am Server-PC festlegen, in Docker mit einem
-  Einrichtungscode aus dem Protokoll.
+- **Ersteinrichtung:** Das erste Passwort lässt sich nur mit dem Einrichtungscode festlegen. Er steht im Datenordner und
+  in der Ausgabe des Servers. Die Windows-App bringt ihn selbst mit ([ADR 0017](adr/0017-ersteinrichtung-nur-mit-code.md)).
 - **Inhalte:** Eine Content Security Policy lässt nur eigene Skripte zu. Hochgeladene Dateien werden mit eigener,
   abgeschotteter Richtlinie ausgeliefert.
 - **Spielwiese:** JavaScript aus den Notizen startet nie von selbst. Es läuft in einem Rahmen mit fremdem Ursprung, ohne
@@ -198,5 +198,6 @@ Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-up
 | [0014](adr/0014-haengende-skripte.md) | Hängende Skripte in Vorschau und Spielwiese |
 | [0015](adr/0015-fehlerseite-und-fehlerbericht.md) | Fehlerseite, Fehlerbericht und Sicherungshinweis |
 | [0016](adr/0016-updates-ohne-anmeldung.md) | Updates aus dem öffentlichen Repository, ohne Anmeldung |
+| [0017](adr/0017-ersteinrichtung-nur-mit-code.md) | Schutz vor anderen Konten auf demselben PC: Einrichtungscode, beide Adressen von `localhost` |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.
