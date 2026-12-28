@@ -20,12 +20,12 @@ Das Image gibt es noch nicht in einer öffentlichen Registry, sondern als Datei 
 ## Installieren
 
 1. Das Image von der Seite [Releases](https://github.com/byorri/tagstep/releases) laden, als Datei für die Bauart deines
-   Rechners: `lernpilot-0.7.0-beta.8-amd64.tar` (die meisten PCs und NAS mit Intel oder AMD) oder
-   `lernpilot-0.7.0-beta.8-arm64.tar` (Raspberry Pi 4/5, NAS mit ARM-Prozessor). Welche du
+   Rechners: `lernpilot-0.7.0-beta.9-amd64.tar` (die meisten PCs und NAS mit Intel oder AMD) oder
+   `lernpilot-0.7.0-beta.9-arm64.tar` (Raspberry Pi 4/5, NAS mit ARM-Prozessor). Welche du
    brauchst, zeigt `uname -m` (`x86_64` = amd64, `aarch64` = arm64).
 
    ```sh
-   docker load -i lernpilot-0.7.0-beta.8-amd64.tar
+   docker load -i lernpilot-0.7.0-beta.9-amd64.tar
    ```
 
 2. Einen Ordner anlegen, zum Beispiel `lernpilot/`, und `docker-compose.yml` aus demselben Release hineinlegen. Optional auch
@@ -146,7 +146,7 @@ docker compose up -d
 
 Jede Datei bringt neben ihrer Version auch das Tag `lernpilot:beta` mit, und das nimmt `docker-compose.yml`, solange
 in `.env` kein `LERNPILOT_IMAGE` steht. Wer eine feste Version möchte, trägt sie dort ein
-(`LERNPILOT_IMAGE=lernpilot:0.7.0-beta.8`) und ändert sie bei jedem Update. Bis 0.7.0-beta.1 stand sie in der
+(`LERNPILOT_IMAGE=lernpilot:0.7.0-beta.9`) und ändert sie bei jedem Update. Bis 0.7.0-beta.1 stand sie in der
 Vorlage `env.example`; wer sie übernommen hat, setzt sie auf die neue Version oder löscht die Zeile.
 
 **Datei prüfen (freiwillig):** `sha256sum lernpilot-<neue Version>-amd64.tar` muss den Wert ergeben, der in `SHA256SUMS`
@@ -248,13 +248,13 @@ melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben.
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren (für private Nutzung und Ausbildung
    kostenlos; das Setup ist von Docker signiert und braucht einmal Adminrechte). Docker Desktop starten und warten,
    bis unten links „Engine running“ steht.
-2. Aus der Release-Seite `lernpilot-0.7.0-beta.8-amd64.tar` und `docker-compose.yml` in einen neuen Ordner laden,
+2. Aus der Release-Seite `lernpilot-0.7.0-beta.9-amd64.tar` und `docker-compose.yml` in einen neuen Ordner laden,
    zum Beispiel `Dokumente\Tagstep-Docker`. (Windows-PCs mit ARM-Prozessor, etwa Snapdragon: die `arm64`-Datei.)
 3. Den Ordner im Explorer öffnen, oben in die Adresszeile `powershell` tippen und Enter drücken. In das blaue
    Fenster diese eine Zeile einfügen (Rechtsklick) und Enter drücken:
 
    ```powershell
-   docker load -i lernpilot-0.7.0-beta.8-amd64.tar; docker compose up -d
+   docker load -i lernpilot-0.7.0-beta.9-amd64.tar; docker compose up -d
    ```
 
    Das ist der einzige Befehl. Alles Weitere geht in Docker Desktop mit der Maus.

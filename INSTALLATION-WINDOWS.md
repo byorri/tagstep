@@ -16,7 +16,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
 ## Installieren
 
 1. Auf der Seite [Releases](https://github.com/byorri/tagstep/releases) bei der neuesten Version unter *Assets*
-   `Tagstep-Setup-0.7.0-beta.8.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
+   `Tagstep-Setup-0.7.0-beta.9.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
 2. Doppelklick auf das Setup.
 3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Dem Setup fehlt noch eine Windows-Codesignatur,
    Windows kennt den Herausgeber deshalb nicht. Prüfe erst die Datei, bevor du die Warnung
@@ -26,7 +26,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
    - Diese Zeile einfügen und Enter drücken:
 
      ```powershell
-     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.8.exe).Hash .\SHA256SUMS).Line
+     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.9.exe).Hash .\SHA256SUMS).Line
      ```
 
    - **Erscheint eine Zeile, die mit dem Namen des Setups endet,** hast du genau die Datei von der Release-Seite. Starte das Setup

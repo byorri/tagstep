@@ -28,7 +28,7 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
 - **Browser:** Geprüft sind Microsoft Edge und Google Chrome. Firefox ist noch nicht geprüft.
 - **Docker aktualisierst du selbst.** Tagstep zeigt die Befehle, greift aber nicht auf Docker zu.
 - **Zurück mit einem Klick** geht nur, wenn das Setup der vorigen Version in Tagstep vorliegt (beim Laden aus der App
-  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.8 ist es gleich.
+  wird es mitgeladen) und sich das Datenformat nicht geändert hat. Von beta.3 bis beta.9 ist es gleich.
 - **Abgebrochenes Update:** Geht der PC genau während der Installation aus, startet Tagstep eventuell erst wieder,
   wenn du das Setup noch einmal ausführst. Deine Einträge sind davon nicht betroffen, siehe
   [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md#wenn-ein-update-abbricht).
@@ -47,8 +47,7 @@ Tagstep verändert keine Sicherheitseinstellungen von Windows und umgeht keine S
   sie von selbst wieder. Ein Skript, das in einem zweiten Tab läuft, wird dabei mit angehalten.
 - **Sehr aufwendiges HTML oder CSS in einer Vorschau** bremst JavaScript in einer anderen. Im ungünstigen Fall hält Tagstep ein
   Skript an, das nur warten musste. Dann hilft „Ausführen“ noch einmal.
-- **Microsoft Edge** wird für das App-Fenster gebraucht. Ohne Edge öffnet Tagstep den Standardbrowser. Links zu anderen Webseiten
-  öffnen sich aus dem App-Fenster ebenfalls in Edge, auch wenn du einen anderen Standardbrowser eingestellt hast.
+- **Microsoft Edge** wird für das App-Fenster gebraucht. Ohne Edge öffnet Tagstep den Standardbrowser.
 - **Eine Installation pro Windows-Benutzer.** Mehrere Benutzerkonten am PC haben getrennte Daten. Öffne Tagstep dort immer über die
   Verknüpfung oder das Symbol, nicht über einen Tab oder ein Lesezeichen im Browser. Läuft Tagstep gerade nicht, könnte unter der
   Adresse ein Programm eines anderen Kontos antworten.

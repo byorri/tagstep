@@ -2,7 +2,7 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
-## [0.7.0-beta.9] – in Vorbereitung
+## [0.7.0-beta.9] – 2026-12-28
 
 Neu:
 - **Passwort vergessen:** Ein neues Passwort lässt sich jetzt direkt an dem Rechner festlegen, auf dem Tagstep läuft. In der Windows-App
@@ -35,6 +35,15 @@ Behoben:
   immer in Edge.
 - **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
 - **Unscharfe Schrift unter Windows:** Bei vergrößerter Anzeige, etwa 150 %, sind die Fenster und Meldungen der Windows-App jetzt scharf.
+
+Das bleibt gleich:
+- Einträge, Bilder, Versionen, Passwort, Einstellungen, Sicherungen und der gewählte Autostart. Es gibt keine Datenumstellung.
+
+Update von 0.7.0-beta.3 oder neuer:
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.9.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.9-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+  `.env` ist nichts zu ändern, außer dort steht eine feste Version.
+- **Zurück zu 0.7.0-beta.8** geht mit denselben Daten.
 
 ## [0.7.0-beta.8] – 2026-12-27
 
