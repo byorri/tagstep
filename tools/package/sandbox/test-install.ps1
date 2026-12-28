@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.7.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.8.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.8.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.9.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'
@@ -247,8 +247,8 @@ Test-Step 'Neuinstallation mit Autostart (Exit 0)' { (Install $New 'desktopicon,
 Test-Step 'Autostart-Verknüpfung mit --hintergrund' { (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 # switched in the app (ADR 0019); an update from the app runs with /NEUSTART and leaves it as it is
 function Update-Silent { (Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NEUSTART' -Wait -PassThru).ExitCode }
-Test-Step 'In der App ausgeschaltet, nach einem Update weiter aus' { (& $exe --autostart-aus | Out-String) -eq 'aus' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop' }
-Test-Step 'In der App eingeschaltet, nach einem Update weiter an' { (& $exe --autostart-ein | Out-String) -eq 'ein' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
+Test-Step 'In der App ausgeschaltet, nach einem Update weiter aus' { (& $exe --autostart-aus | Out-String).Trim() -eq 'aus' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop' }
+Test-Step 'In der App eingeschaltet, nach einem Update weiter an' { (& $exe --autostart-ein | Out-String).Trim() -eq 'ein' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login

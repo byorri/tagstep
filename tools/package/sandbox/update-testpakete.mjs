@@ -1,6 +1,6 @@
 // Builds the isolated packages for the in-app update test in Windows Sandbox (test-update.ps1):
-// 0.7.0-beta.6 from its commit, with a private update channel and GitHub sign-in as in the closed beta, -beta.7 from its
-// commit, -beta.8 from HEAD. All of them trust only a throwaway key made here (it lives in memory only),
+// 0.7.0-beta.6 from its commit, with a private update channel and GitHub sign-in as in the closed beta, -beta.8 from its
+// commit, -beta.9 from HEAD. All of them trust only a throwaway key made here (it lives in memory only),
 // their signed update information, and broken or manipulated variants. Nothing of it is ever uploaded; a regular
 // build trusts only the keys in product.json and rejects every file made here.
 //   node tools/package/sandbox/update-testpakete.mjs [--ziel <Ordner>]   (default release/update-test)
@@ -28,8 +28,8 @@ const SRC = join(T, 'src');
 const BEFORE = '0.7.0-beta.6';
 const VERSIONS = {
   [BEFORE]: '170268873601a8bef770dddd27400d005ac10d3b',
-  '0.7.0-beta.7': 'd0ef9eb2dc0f9f4472ad1f4dbf421e3214d31096',
-  '0.7.0-beta.8': 'stand',
+  '0.7.0-beta.8': 'ba9251fcc69e98ded0dc6064eb56c783a04b400f',
+  '0.7.0-beta.9': 'stand',
 };
 const OLD = join(ROOT, 'release', 'b4', 'LernPilot-Setup-0.7.0-beta.3.exe'); // the published one (SHA256SUMS of v0.7.0-beta.3)
 
@@ -111,23 +111,23 @@ const setupOf = (v) => ({ name: builds[v].setup, path: join(PKG, builds[v].setup
 
 // a "setup" Windows will not start (no program): stands in for one that Smart App Control blocks
 mkdirSync(join(PKG, 'kaputt'), { recursive: true });
-const broken = { name: builds['0.7.0-beta.7'].setup, path: join(PKG, 'kaputt', builds['0.7.0-beta.7'].setup) };
+const broken = { name: builds['0.7.0-beta.8'].setup, path: join(PKG, 'kaputt', builds['0.7.0-beta.8'].setup) };
 writeFileSync(broken.path, Buffer.alloc(64 * 1024, 0x2a));
-write('kaputt', manifest('0.7.0-beta.7', 1, broken));
+write('kaputt', manifest('0.7.0-beta.8', 1, broken));
 write('beta6', manifest('0.7.0-beta.6', 1, setupOf('0.7.0-beta.6')));
-write('beta7', manifest('0.7.0-beta.7', 2, setupOf('0.7.0-beta.7')));
-write('beta8', manifest('0.7.0-beta.8', 3, setupOf('0.7.0-beta.8')));
+write('beta8', manifest('0.7.0-beta.8', 2, setupOf('0.7.0-beta.8')));
+write('beta9', manifest('0.7.0-beta.9', 3, setupOf('0.7.0-beta.9')));
 
 // manipulated: changed text under a valid signature, a changed setup, an older version, a foreign key
 mkdirSync(join(PKG, 'manipuliert'), { recursive: true });
-const good = readFileSync(join(PKG, 'beta7', 'manifest-beta.json'), 'utf8');
+const good = readFileSync(join(PKG, 'beta8', 'manifest-beta.json'), 'utf8');
 writeFileSync(join(PKG, 'manipuliert', 'manifest-beta.json'), good.replace('Testversion', 'Testversiom'));
-copyFileSync(join(PKG, 'beta7', 'manifest-beta.json.sig'), join(PKG, 'manipuliert', 'manifest-beta.json.sig'));
-const changed = readFileSync(setupOf('0.7.0-beta.7').path);
+copyFileSync(join(PKG, 'beta8', 'manifest-beta.json.sig'), join(PKG, 'manipuliert', 'manifest-beta.json.sig'));
+const changed = readFileSync(setupOf('0.7.0-beta.8').path);
 changed[changed.length - 1] ^= 1;
-writeFileSync(join(PKG, 'manipuliert', builds['0.7.0-beta.7'].setup), changed);
+writeFileSync(join(PKG, 'manipuliert', builds['0.7.0-beta.8'].setup), changed);
 write('alt', manifest('0.7.0-beta.3', 2, setupOf('0.7.0-beta.6')));
-write('fremd', manifest('0.7.0-beta.7', 2, setupOf('0.7.0-beta.7')), OTHER);
+write('fremd', manifest('0.7.0-beta.8', 2, setupOf('0.7.0-beta.8')), OTHER);
 
 writeFileSync(
   join(PKG, 'LIESMICH.txt'),
