@@ -9,10 +9,10 @@ Danke, dass du Tagstep ausprobierst. Gerade kleine Stolpersteine aus dem Alltag 
 - **Fehler melden:** etwas funktioniert nicht oder anders als erwartet.
 - **Idee oder Wunsch:** etwas fehlt, ist umständlich oder könnte besser sein.
 
-**Ohne GitHub-Konto:** Wer zur geschlossenen Beta eingeladen ist, schreibt auf dem Weg, über den die Einladung kam. Die
-Fragen unten helfen, damit keine Rückfragen nötig sind.
+**Ohne GitHub-Konto:** eine E-Mail an <hi@byorri.dev>. Die Fragen unten helfen, damit keine Rückfragen nötig sind.
 
-**Sicherheitslücken** bitte nicht als öffentliches Issue melden.
+**Sicherheitslücken** bitte nicht als öffentliches Issue melden, sondern vertraulich, wie in der
+[Sicherheitsrichtlinie](SECURITY.md) beschrieben.
 
 ## Bitte nicht mitschicken
 
@@ -20,8 +20,7 @@ Issues sieht jeder, der dieses Repository lesen kann. Deshalb bitte **nie**:
 
 - deine Mitschriften oder Ausschnitte daraus, auch nicht als Screenshot,
 - Passwörter, Einrichtungscodes oder Inhalte aus `config.json`,
-- die Datenbank (`lernpilot.db`), Sicherungen oder den Ordner `updates` (darin liegt ein GitHub-Zugang, falls du
-  verbunden bist),
+- die Datenbank (`lernpilot.db`) oder Sicherungen,
 - Namen oder Daten anderer Personen.
 
 Ein Screenshot hilft oft. Nimm dafür einen Tag mit Beispieltext („Test 123“) oder schwärze private Stellen.

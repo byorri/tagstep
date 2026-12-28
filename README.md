@@ -17,9 +17,10 @@ user interface and the documentation are in German.*
 
 ## Stand
 
-Tagstep ist eine Beta. Bedienung und Funktionen können sich noch ändern. Fertige Pakete für Windows und Docker werden
-derzeit in einer geschlossenen Beta erprobt und sind noch nicht öffentlich verfügbar. Aus dem Quellcode lässt sich
-Tagstep schon betreiben und ausprobieren.
+Tagstep ist eine öffentliche Beta. Bedienung und Funktionen können sich noch ändern. Fertige Pakete für Windows und Docker
+liegen unter [Releases](https://github.com/byorri/tagstep/releases). Vor jedem Update sichert Tagstep automatisch, eine
+zweite Sicherung auf einem anderen Laufwerk ist trotzdem sinnvoll. Was noch fehlt oder nicht geprüft ist, steht in den
+[bekannten Einschränkungen](EINSCHRAENKUNGEN.md).
 
 Bis Version 0.7.0-beta.3 hieß die App LernPilot. Einige technische Namen erinnern noch daran, zum Beispiel
 `LERNPILOT_HOME`. Warum sie bleiben, steht in [ADR 0013](docs/adr/0013-umbenennung-tagstep.md).
@@ -49,8 +50,8 @@ Die Bilder zeigen ausgedachte Beispieldaten.
 
 | Umgebung | Anleitung |
 | --- | --- |
-| Windows-PC, ohne weitere Werkzeuge | [INSTALLATION-WINDOWS.md](INSTALLATION-WINDOWS.md) (Paket, derzeit geschlossene Beta) |
-| Server, NAS oder Raspberry Pi mit Docker | [INSTALLATION-DOCKER.md](INSTALLATION-DOCKER.md) (Paket, derzeit geschlossene Beta) |
+| Windows-PC, ohne weitere Werkzeuge | [INSTALLATION-WINDOWS.md](INSTALLATION-WINDOWS.md) (Setup) |
+| Server, NAS oder Raspberry Pi mit Docker | [INSTALLATION-DOCKER.md](INSTALLATION-DOCKER.md) (Image als Datei) |
 | Windows-PC, aus dem Quellcode | [INSTALLATION.md](INSTALLATION.md) |
 
 Updates, Sicherung und Wiederherstellung beschreibt [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md), bekannte Grenzen
@@ -59,14 +60,12 @@ stehen in [EINSCHRAENKUNGEN.md](EINSCHRAENKUNGEN.md), Änderungen je Version in 
 ## Datenschutz
 
 Tagstep läuft ohne Cloud. **Für den Betrieb ist kein externes Benutzerkonto nötig**, nur ein selbst gewähltes Passwort
-für die eigene Installation. Eine Anmeldung bei GitHub ist freiwillig: Sie wird nur für Updates aus der geschlossenen Beta
-verwendet, deren Pakete nicht öffentlich liegen. Ohne sie funktioniert alles außer dem Suchen und Laden solcher Updates.
+für die eigene Installation. Auch Updates brauchen keine Anmeldung.
 
 Tagstep sendet keine Einträge, Bilder oder Nutzungsdaten.
 Verbindungen ins Internet gibt es nur in zwei Fällen:
 
-- **GitHub**, wenn eine Suche nach Updates ausgelöst oder erlaubt wurde. Solange im Quellcode kein Release-Repository
-  eingetragen ist, ist diese Suche abgeschaltet.
+- **GitHub**, wenn eine Suche nach Updates ausgelöst oder erlaubt wurde.
 - **Bilder fremder Webseiten**, wenn sie mit kopiertem Text in einen Eintrag gelangt sind. Der Browser lädt sie beim
   Öffnen des Tages von ihrer ursprünglichen Adresse.
 

@@ -9,22 +9,12 @@ Ab 0.7.0-beta.3 geht das in Tagstep selbst, unter *Einstellungen → Version und
 **Nach neuen Versionen suchen.** Mit **Jetzt suchen** oder automatisch höchstens einmal am Tag (Tagstep fragt
 einmal, ob du das möchtest, und du kannst es dort jederzeit ändern). Gibt es eine neue Version, steht dort, was neu
 ist, und an *Einstellungen* erscheint ein Punkt. Abgefragt werden nur die Versionsliste und die signierte
-Beschreibung der neuesten Version bei GitHub. GitHub erhält dabei die üblichen Verbindungsdaten, zum Beispiel deine IP-Adresse, und wenn du verbunden bist (nächster Absatz),
-dein GitHub-Konto. Mitschriften, Bilder und Lernstand werden nie übertragen. Solange du weder suchst noch
-verbindest, baut Tagstep keine Verbindung zu GitHub auf.
+Beschreibung der neuesten Version bei GitHub, ein Konto ist dafür nicht nötig. GitHub erhält dabei die üblichen
+Verbindungsdaten, zum Beispiel deine IP-Adresse. Mitschriften, Bilder und Lernstand werden nie übertragen. Solange du nicht
+suchst, baut Tagstep keine Verbindung zu GitHub auf.
 
-**Ab 0.7.0-beta.7 ohne Anmeldung:** Tagstep sucht im öffentlichen Repository `byorri/tagstep` und löscht einen
-gespeicherten GitHub-Zugang beim ersten Start. Solange dort noch keine Version veröffentlicht ist, meldet die Suche
-„Du hast die neueste Version.“ Neue Versionen bekommst du bis dahin als Dateien und prüfst sie wie unter *Ohne Verbindung zu GitHub*.
-
-**Mit GitHub verbinden** (nur bis 0.7.0-beta.6): Tagstep zeigt einen Code, den du auf
-`github.com/login/device` mit deinem eingeladenen Konto eingibst. Die Verbindung darf nur die Beta-Versionen lesen.
-Der Zugang liegt in `%LOCALAPPDATA%\LernPilotApp\updates\github-anmeldung.json`, verschlüsselt mit dem Datenschutz von
-Windows (DPAPI): Nur dein Windows-Konto auf diesem PC kann ihn lesen. In Sicherungen, Sicherungsdateien, Exporten und
-im Protokoll steht er nicht. Ziehst du mit dem ganzen Datenordner auf einen anderen PC um, verbindest du dort neu.
-**Verbindung trennen** löscht ihn auf deinem PC; ganz entziehen kannst du ihn bei GitHub unter
-*Settings → Applications → Authorized GitHub Apps*. Tagstep funktioniert ohne Verbindung genauso, nur das Suchen und
-Laden aus der App geht dann nicht.
+GitHub begrenzt die Zahl der Abfragen je Stunde und Internetanschluss. In einem Schulnetz kann die Grenze erreicht sein, ohne
+dass du viel gesucht hast. Tagstep sagt das dann, eine Stunde später geht es wieder.
 
 **Installieren** geht nur direkt am PC, auf dem Tagstep läuft, und erst, wenn du es bestätigst:
 
@@ -43,10 +33,9 @@ App-Steuerung, bleibt die bisherige Version installiert und Tagstep meldet das. 
 Schutzfunktion ab.
 
 **Ohne Verbindung zu GitHub:** Du brauchst drei Dateien derselben Version: das Setup, `manifest-beta.json` und
-`manifest-beta.json.sig`. Mit eingeladenem GitHub-Konto lädst du sie im Browser von der Beta-Seite unter *Releases*.
-Ohne eingeladenes Konto öffnet sich die Beta-Seite nicht, solange die Beta geschlossen ist; dann bekommst du die
-Dateien vom Beta-Team. In Tagstep **Heruntergeladenes Update prüfen …** und alle drei Dateien wählen. Danach gelten dieselben
-Prüfungen und Schritte wie oben.
+`manifest-beta.json.sig`. Lade sie, auch auf einem anderen PC, von der Seite
+[Releases](https://github.com/byorri/tagstep/releases). In Tagstep **Heruntergeladenes Update prüfen …** und alle drei
+Dateien wählen. Danach gelten dieselben Prüfungen und Schritte wie oben.
 
 **Bricht ein Update mittendrin ab:** siehe [Wenn ein Update abbricht](#wenn-ein-update-abbricht).
 
@@ -81,12 +70,29 @@ Es kann aber sein, dass das Programm nur halb ersetzt ist und Tagstep nicht mehr
    Enter drücken. Dort liegt `Tagstep-Setup-<neue Version>.exe`. Doppelklick und durchklicken wie bei der ersten
    Installation. Das Setup ersetzt das Programm vollständig, danach ist Tagstep mit allen Einträgen wieder da.
 3. Liegt dort kein Setup (zum Beispiel, weil du es von Hand geladen hattest): dasselbe Setup noch einmal starten oder
-   es auf der Beta-Seite unter *Releases* neu laden. Ohne eingeladenes GitHub-Konto bekommst du es vom Beta-Team.
-4. Klappt auch das nicht, das Setup der vorigen Version starten, aus demselben Ordner oder von der Beta-Seite.
+   es unter [Releases](https://github.com/byorri/tagstep/releases) neu laden.
+4. Klappt auch das nicht, das Setup der vorigen Version starten, aus demselben Ordner oder von derselben Seite.
    Meldet Tagstep danach „Datenbank ist neuer …“, weiter wie unter „Zurück zur vorigen Version“ oben.
 
 Bitte den Ordner `%LOCALAPPDATA%\LernPilotApp` nicht löschen: Darin sind deine Einträge und die Sicherungen. Hilft
 nichts davon, melde es wie in [FEEDBACK.md](FEEDBACK.md) beschrieben. Solange dieser Ordner da ist, sind deine Einträge nicht verloren.
+
+## Wenn der erste Start zu lange dauert
+
+Beim ersten Start einer neuen Version kopiert Tagstep die Datenbank und prüft die Kopie. Bei einer sehr großen Datenbank, etwa ab
+1 GB, auf einem langsamen PC auch früher, kann das länger als 90 Sekunden dauern. Die Windows-App bricht dann ab und meldet „Der
+Server hat sich nach 90 Sekunden nicht gemeldet“. Deine Einträge sind davon nicht betroffen: Die Datenbank wird erst nach der
+geprüften Kopie verändert.
+
+1. In der Meldung **Nein** wählen. Du brauchst keine Sicherung wiederherzustellen.
+2. Andere Programme schließen und Tagstep noch einmal starten. Das reicht, wenn der PC gerade beschäftigt war, zum Beispiel direkt
+   nach dem Einschalten.
+3. Bleibt es dabei, das Setup der vorigen Version starten. Es liegt in `%LOCALAPPDATA%\LernPilotApp\updates`, wenn du aus der App
+   aktualisiert hast, sonst unter [Releases](https://github.com/byorri/tagstep/releases). Danach läuft Tagstep wieder wie vorher.
+4. Melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben, mit der Größe der Datei `lernpilot.db` im Datenordner. Die Datei
+   selbst bitte nicht mitschicken.
+
+In Docker gibt es diese Grenze nicht, der erste Start dauert dort nur länger.
 
 ## Sicherungen
 
@@ -136,5 +142,36 @@ eine Sicherungsdatei (`.zip`) wählen und bestätigen. Tagstep beendet sich kurz
 Datenbank und startet neu. Der ersetzte Stand bleibt auch hier als Sicherheitskopie erhalten.
 
 **Auf einem neuen PC oder beim Umzug zwischen Windows-App und Docker:** Tagstep installieren, einmal starten und ein
-Passwort setzen. Dann die Sicherungsdatei wie oben wiederherstellen. Das Passwort der neuen Installation gilt weiter;
+Passwort setzen. Erst danach die Sicherungsdatei wie oben wiederherstellen. Das Passwort der neuen Installation gilt weiter;
 die Sicherung bringt nur die Inhalte mit.
+
+## Passwort vergessen (Windows-App)
+
+In der App lässt sich das Passwort noch nicht zurücksetzen, ein einfacher Weg ist geplant. Bis dahin ist dies die
+Notfalllösung: Mit einem frischen Datenordner und deiner letzten Sicherung kommst du wieder an deine Einträge.
+
+> **Achtung, möglicher Datenverlust:** Du bekommst den Stand der letzten Sicherung zurück. Alles, was du danach geschrieben oder
+> eingefügt hast, fehlt. Tagstep sichert jede Stunde und beim Beenden. Beendest du es wie in Schritt 1, fehlt normalerweise nichts.
+> Mehr kann fehlen, wenn Tagstep oder der PC abgestürzt ist, wenn die letzten Sicherungen fehlgeschlagen sind oder wenn das Fenster
+> zuletzt nur „lokal gespeichert“ anzeigte.
+
+1. Tagstep über das Symbol im Infobereich **Beenden**. Dabei legt es noch eine Sicherung an, wenn sich etwas geändert hat. Läuft
+   Tagstep gerade nicht, starte es vorher einmal, auch ohne dich anzumelden. So ist auch nach einem Absturz der letzte Stand gesichert.
+2. Im Explorer oben in die Adresszeile `%LOCALAPPDATA%` eingeben und Enter drücken. Den Ordner `LernPilotApp` in
+   `LernPilotApp-alt` umbenennen.
+3. Tagstep über die Verknüpfung starten und ein neues Passwort festlegen. Es ist noch leer. Mach erst danach mit der Sicherung
+   weiter.
+4. Rechtsklick auf das Symbol im Infobereich → **Sicherung wiederherstellen …**. Im Fenster oben in die Adresszeile
+   `%LOCALAPPDATA%\LernPilotApp-alt\backups\db` eingeben und Enter drücken. Die Datei mit dem neuesten Änderungsdatum
+   wählen und bestätigen. Das Datum zeigt, bis wann deine Einträge gesichert sind.
+5. Danach sind die gesicherten Einträge und Bilder wieder da, und das neue Passwort gilt. Vergleiche die letzten
+   Tage. Weitere Sicherungsziele trägst du unter *Einstellungen → Daten und Sicherung* neu ein.
+
+**Zurück zum alten Stand**, wenn etwas nicht klappt: Tagstep beenden, den neuen Ordner `LernPilotApp` in `LernPilotApp-neu`
+umbenennen und `LernPilotApp-alt` wieder in `LernPilotApp`. Der alte Ordner wird auf diesem Weg nicht verändert.
+
+Behalte `LernPilotApp-alt`, bis du alles kontrolliert hast. Fehlt etwas, liegt es vielleicht noch dort. Lösche den Ordner dann
+nicht und melde dich wie in [FEEDBACK.md](FEEDBACK.md) beschrieben. Er enthält deine Einträge unverschlüsselt.
+
+Wer sich an deinem Windows-Konto anmelden kann, kommt auf diesem Weg auch ohne Passwort an die Einträge. Den Schutz der
+Dateien übernimmt dein Windows-Konto, nicht Tagstep.

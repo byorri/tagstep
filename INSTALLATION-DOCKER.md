@@ -4,9 +4,9 @@ Für alle, die schon einen Server mit Docker betreiben (Heimserver, NAS, Mini-PC
 Geräten und von unterwegs nutzen möchten. Für einen einzelnen Windows-PC ist die Windows-App einfacher
 (`INSTALLATION-WINDOWS.md`). Beide haben denselben Funktionsumfang.
 
-**Windows blockiert das Setup?** (Fehler 4551, „Intelligente App-Steuerung“): Dann geht Tagstep auf demselben PC
-mit Docker Desktop im Browser, siehe [Windows-PC mit Docker Desktop](#windows-pc-mit-docker-desktop) unten. Bitte
-dafür keine Schutzfunktion von Windows ausschalten.
+**Windows blockiert das Setup?** (Fehler 4551, „Intelligente App-Steuerung“): Bitte dafür keine
+Schutzfunktion ausschalten. Ob Tagstep dort mit Docker Desktop läuft, ist noch nicht auf einem echten Windows-PC geprüft, eine
+Anleitung zum Ausprobieren steht unter [Windows-PC mit Docker Desktop](#windows-pc-mit-docker-desktop).
 
 Das Image gibt es noch nicht in einer öffentlichen Registry, sondern als Datei zum Laden (`docker load`).
 
@@ -19,15 +19,16 @@ Das Image gibt es noch nicht in einer öffentlichen Registry, sondern als Datei 
 
 ## Installieren
 
-1. Das Image laden. Du bekommst es als Datei für die Bauart deines Rechners: `lernpilot-0.7.0-beta.8-amd64.tar`
-   (die meisten PCs und NAS mit Intel oder AMD) oder `lernpilot-0.7.0-beta.8-arm64.tar` (Raspberry Pi 4/5, NAS mit
-   ARM-Prozessor). Welche du brauchst, zeigt `uname -m` (`x86_64` = amd64, `aarch64` = arm64).
+1. Das Image von der Seite [Releases](https://github.com/byorri/tagstep/releases) laden, als Datei für die Bauart deines
+   Rechners: `lernpilot-0.7.0-beta.8-amd64.tar` (die meisten PCs und NAS mit Intel oder AMD) oder
+   `lernpilot-0.7.0-beta.8-arm64.tar` (Raspberry Pi 4/5, NAS mit ARM-Prozessor). Welche du
+   brauchst, zeigt `uname -m` (`x86_64` = amd64, `aarch64` = arm64).
 
    ```sh
    docker load -i lernpilot-0.7.0-beta.8-amd64.tar
    ```
 
-2. Einen Ordner anlegen, zum Beispiel `lernpilot/`, und `docker-compose.yml` hineinlegen. Optional auch
+2. Einen Ordner anlegen, zum Beispiel `lernpilot/`, und `docker-compose.yml` aus demselben Release hineinlegen. Optional auch
    `env.example`, umbenannt in `.env`.
 3. Starten:
 
@@ -135,14 +136,8 @@ erfolgreich war. Die Ziele lassen sich dort nur ansehen, nicht ändern.
 
 Ob es eine neue Version gibt, zeigt Tagstep unter *Einstellungen → Version und Updates*, wenn du dort suchst oder
 die tägliche Suche erlaubst, samt den Befehlen mit dem passenden Dateinamen. Aktualisieren musst du selbst:
-Tagstep hat keinen Zugriff auf Docker und braucht ihn nicht. Bis 0.7.0-beta.6 braucht die
-Suche eine Verbindung zu GitHub (dort *Mit GitHub verbinden*, nur Lesen der Beta-Versionen), ab 0.7.0-beta.7 nicht mehr:
-Ein gespeicherter Zugang wird beim ersten Start gelöscht. Bis dahin liegt er in
-`/data/updates/` in einer Datei, die nur der Benutzer des Containers lesen darf (Rechte 0600). Administratoren des
-Servers können ihn trotzdem lesen. Die Sicherungen von Tagstep enthalten ihn nicht, wer aber das ganze Volume
-sichert, sichert ihn mit. *Verbindung trennen* löscht ihn. Lassen sich im Datenordner keine Dateirechte setzen
-(manche eingebundenen Ordner), speichert Tagstep ihn nicht. Solange die Beta geschlossen ist,
-geht auch das Herunterladen nur mit einem eingeladenen GitHub-Konto.
+Tagstep hat keinen Zugriff auf Docker und braucht ihn nicht. Die neue Datei liegt unter
+[Releases](https://github.com/byorri/tagstep/releases), ein GitHub-Konto ist nicht nötig.
 
 ```sh
 docker load -i lernpilot-<neue Version>-amd64.tar
@@ -153,6 +148,9 @@ Jede Datei bringt neben ihrer Version auch das Tag `lernpilot:beta` mit, und das
 in `.env` kein `LERNPILOT_IMAGE` steht. Wer eine feste Version möchte, trägt sie dort ein
 (`LERNPILOT_IMAGE=lernpilot:0.7.0-beta.8`) und ändert sie bei jedem Update. Bis 0.7.0-beta.1 stand sie in der
 Vorlage `env.example`; wer sie übernommen hat, setzt sie auf die neue Version oder löscht die Zeile.
+
+**Datei prüfen (freiwillig):** `sha256sum lernpilot-<neue Version>-amd64.tar` muss den Wert ergeben, der in `SHA256SUMS`
+neben dem Dateinamen steht.
 
 Beim ersten Start der neuen Version legt Tagstep automatisch `backups/db/lernpilot-<Zeit>-vor-<Version>.sqlite`
 an und passt dann die Datenbank an. Schlägt das fehl, bleibt die Datenbank unverändert.
@@ -202,8 +200,9 @@ zusätzlichen Sicherungsziel geht es genauso (`/sicherung` statt `/data/backups`
 
 ## Windows-PC mit Docker Desktop
 
-Für alle, bei denen Windows das unsignierte Setup blockiert. Tagstep läuft dann in Docker und wird im Browser
-benutzt. Daten bleiben auf deinem PC.
+Zum Ausprobieren, wenn Windows das Setup blockiert. Tagstep läuft dann in Docker und wird im Browser
+benutzt. Daten bleiben auf deinem PC. **Dieser Weg ist noch nicht auf einem echten Windows-PC geprüft.** Klemmt etwas,
+melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben.
 
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren (für private Nutzung und Ausbildung
    kostenlos; das Setup ist von Docker signiert und braucht einmal Adminrechte). Docker Desktop starten und warten,
@@ -258,9 +257,9 @@ und Tagstep kommt als Image, nicht als Programm oder Skript.
 - Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort, zu viele Fehlversuche
   werden gebremst.
 - Die erste Einrichtung geht nur mit dem Einrichtungscode aus dem Protokoll.
-- Der Server verbindet sich nur mit GitHub, und nur, wenn du nach Updates suchst (von Hand oder automatisch) oder dich
-  dafür bei GitHub anmeldest. Keine Cloud- oder KI-Dienste, keine Telemetrie. Kopierst du Text mit Bildern von einer
-  Webseite in einen Eintrag, lädt dein Browser diese Bilder von dort.
+- Der Server verbindet sich nur mit GitHub, und nur, wenn du nach Updates suchst (von Hand oder automatisch). Keine
+  Cloud- oder KI-Dienste, keine Telemetrie. Kopierst du Text mit Bildern von einer Webseite in einen Eintrag, lädt dein
+  Browser diese Bilder von dort.
 - Lizenzen: Node.js unter `/app/LIZENZEN/Node.js.txt`, Tagstep unter `/app/LIZENZEN/Tagstep.txt`, alle weiteren Pakete unter `/app/dist/lizenzen.txt`
   (`docker compose exec lernpilot cat /app/dist/lizenzen.txt`), für das Basis-Image `node:24-alpine` (Alpine Linux)
   unter `/app/LIZENZEN/Basis-Abbild/`. Den Quellcode dazu enthalten die beiden `…-quellen.tar` im selben Release.
