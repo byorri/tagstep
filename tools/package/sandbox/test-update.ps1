@@ -2,7 +2,7 @@
 # test versions from tools/package/sandbox/update-testpakete.mjs. 0.7.0-beta.3 as published (the last one named
 # LernPilot), then 0.7.0-beta.6 (Tagstep) by hand; in the app: manipulated files refused, a setup Windows will not
 # start, --beenden installs nothing, the full update to beta.8 (from there without a GitHub sign-in), the backup of
-# before restored, back to beta.6 and forward again, a setup killed half-way, beta.9, the way back to beta.8 and beta.9 again.
+# before restored, back to beta.6 and forward again, a setup killed half-way, beta.10, the way back to beta.8 and beta.10 again.
 # C:\pkg = test packages (read-only), C:\out = results. Started by: node tools/package/sandbox/run.mjs --update
 . "$PSScriptRoot\hilfen.ps1"
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Save-Logs; Stop-Computer -Force }
@@ -139,8 +139,8 @@ $s = Wait-Result $since 300 'wieder-beta8'
 Test-Step "Wieder auf 0.7.0-beta.8 ($(Get-Version)): Daten und Verknüpfungen da" { $s -and $s.result.ok -and (Get-Version) -eq '0.7.0-beta.8' -and (Test-Data) -and (Get-Links Tagstep) -eq 'Startmenü Desktop Autostart' -and (Get-Links LernPilot) -eq '' }
 
 # 7 a setup killed half-way: no data lost, the next start says so, the same setup finishes the job
-Send-Manifest 'beta9' | Out-Null
-Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.9.exe' | Out-Null
+Send-Manifest 'beta10' | Out-Null
+Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.10.exe' | Out-Null
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
 $killed = $false
@@ -167,15 +167,15 @@ if ($started) {
 }
 # the way out the guide describes: run the setup that is still in the updates folder
 Get-Process LernPilot -ErrorAction SilentlyContinue | Stop-Process -Force
-Test-Step 'Das geladene Setup liegt noch im Update-Ordner' { Test-Path "$data\updates\Tagstep-Setup-0.7.0-beta.9.exe" }
-Test-Step 'Dieses Setup von Hand: Exit 0' { $r = Start-Process -FilePath "$data\updates\Tagstep-Setup-0.7.0-beta.9.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$out\setup-nach-abbruch.log" -Wait -PassThru; $r.ExitCode -eq 0 }
+Test-Step 'Das geladene Setup liegt noch im Update-Ordner' { Test-Path "$data\updates\Tagstep-Setup-0.7.0-beta.10.exe" }
+Test-Step 'Dieses Setup von Hand: Exit 0' { $r = Start-Process -FilePath "$data\updates\Tagstep-Setup-0.7.0-beta.10.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$out\setup-nach-abbruch.log" -Wait -PassThru; $r.ExitCode -eq 0 }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
 $s = Get-Status
-Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.9' -and (Test-Data) }
+Test-Step "Danach: $(Get-Version), Eintrag und Bild erhalten" { (Get-Version) -eq '0.7.0-beta.10' -and (Test-Data) }
 
-# 8 the way back to beta.8 (its setup was kept) and beta.9 again, from the app with its window open: it closes and comes back
+# 8 the way back to beta.8 (its setup was kept) and beta.10 again, from the app with its window open: it closes and comes back
 function Get-Window { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://localhost:' -and $_.CommandLine -match 'LernPilotApp\\browser' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1 -ExpandProperty ProcessId }
 $addresses = @((Get-NetTCPConnection -State Listen -LocalPort (Get-Port)).LocalAddress)
 Test-Step "Tagstep belegt beide Adressen von localhost, sonst keine ($addresses)" { -not (Compare-Object @('127.0.0.1', '::1') $addresses) }
@@ -191,16 +191,16 @@ Test-Step 'Nach dem Rückweg: Eintrag und Bild erhalten' { Test-Data }
 Start-Sleep -Seconds 10
 $again = Get-Window
 Test-Step "Fenster beim Installieren geschlossen, danach neu geöffnet ($window, $again)" { $window -and $again -and $window -ne $again }
-Send-Manifest 'beta9' | Out-Null
-Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.9.exe' | Out-Null
+Send-Manifest 'beta10' | Out-Null
+Send-Setup 'C:\pkg\Tagstep-Setup-0.7.0-beta.10.exe' | Out-Null
 $since = Get-Date
 Invoke-Api POST '/api/updates/install' @{ target = 'neu' } | Out-Null
-$s = Wait-Result $since 300 'wieder-beta9'
-Test-Step "Update aus der App von 0.7.0-beta.8 auf 0.7.0-beta.9 ($(Get-Version)): Eintrag, Bild und Passwort erhalten" { $s -and $s.result.ok -and $s.result.from -eq '0.7.0-beta.8' -and (Get-Version) -eq '0.7.0-beta.9' -and (Test-Data) }
+$s = Wait-Result $since 300 'wieder-beta10'
+Test-Step "Update aus der App von 0.7.0-beta.8 auf 0.7.0-beta.10 ($(Get-Version)): Eintrag, Bild und Passwort erhalten" { $s -and $s.result.ok -and $s.result.from -eq '0.7.0-beta.8' -and (Get-Version) -eq '0.7.0-beta.10' -and (Test-Data) }
 Start-Sleep -Seconds 10
 $window = Get-Window
 Test-Step "Fenster nach dem Update wieder da ($window)" { $window -and $window -ne $again }
-Save-Screen '20-nach-update-beta9'
+Save-Screen '20-nach-update-beta10'
 
 # 9 nothing secret in the status file, and the access that step 6 deleted did not come back
 Test-Step 'Kein Zugang gespeichert, Statusdatei ohne Token' { -not (Test-Path "$data\updates\github-anmeldung.json") -and -not (Select-String -Path "$data\updates\status.json" -Pattern 'token' -Quiet) }
