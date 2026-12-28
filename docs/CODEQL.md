@@ -185,4 +185,9 @@ geprüft, die Messungen von 38 und 39 gelten für genau diesen Code.
 | --- | --- | --- |
 | 40 | `server/app.ts:135`, `app.addHook('onClose', …)` | **Fehlalarm.** Das ist keine Route. Der Aufruf löscht beim Beenden des Servers den Anmeldecode aus dem Datenordner. Gemessen: 300 Anmeldeversuche und 960 weitere Anfragen mit sechs Methoden an acht Adressen lösten ihn kein einziges Mal aus, das Beenden genau einmal. |
 | 41 | `server/routes/session.ts:89`, `POST /api/login` | **Behoben, dieselbe Stelle wie 38.** Die Route fragt als Erstes `PasswordGuard.verify`. Gemessen mit einer neuen Adresse je Versuch: 300 Versuche, 10 geprüft, 290 abgewiesen; am installierten Windows-Paket 100 Versuche, 10 geprüft, 90 abgewiesen. |
-| 42 | `server/routes/session.ts:101`, `POST /api/password` | **Behoben, dieselbe Stelle wie 39.** Nur mit gültiger Sitzung erreichbar, sonst 401. Anmelden, Ändern und Wiederherstellen haben je Sitzung zusammen zehn Versuche, eine kopierte Sitzung bekommt keine weiteren. |
+| 42 | `server/routes/session.ts:101`, `POST /api/password` | **Behoben, dieselbe Stelle wie 39.** Nur mit gültiger Sitzung erreichbar, sonst 401. Anmelden, Ändern und Wiederherstellen teilen sich je Zähler zehn Versuche. Eine kopierte Sitzung führt zu einem einzigen Zähler. Wer auch das ältere Gerätecookie desselben Geräts hat, kommt auf zwei, gemessen 20 geprüfte Versuche in 15 Minuten und keinen weiteren. |
+
+**Serverlast bei 41 und 42**, am Release-Code unter Linux gemessen, wieder mit einem Tag, der während der Last geöffnet wird: Anmelden mit
+50 Verbindungen und wechselnden Adressen 4 ms, Passwort ändern mit Sitzung und 50 Verbindungen 5 ms, ohne Last 2 ms (mittlere Dauer). Geprüft
+wurden jeweils höchstens zehn Passwörter, alles andere wurde abgewiesen. Für das Ändern des Passworts gibt es unter Windows keinen eigenen
+Messwert, die Ablehnung läuft durch denselben Code wie beim Anmelden (Tabelle oben). Was bleibt, steht unter 38 und 39.

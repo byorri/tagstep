@@ -23,8 +23,9 @@ Anfrage mit.
 3. **Das Cookie gilt nur für das Passwort, mit dem es entstand.** Es ist mit dem gespeicherten Hash unterschrieben. Nach einer Änderung sind
    alle alten wertlos, auch die von jemandem, der das frühere Passwort kannte. Nichts davon steht in der Datenbank, es gibt keine
    Datenumstellung, und der Rückweg auf eine ältere Version bleibt offen.
-4. **Eine Sitzung führt immer zum selben Zähler.** Eine kopierte Sitzung kann sich keine weiteren holen. Geräte, die vor dem Update angemeldet
-   waren, bekommen das Cookie beim nächsten Öffnen.
+4. **Eine Sitzung allein führt immer zum selben Zähler.** Eine kopierte Sitzung kann sich keine weiteren holen. Hat sich ein Gerät ab- und
+   wieder angemeldet, gehört sein älteres Cookie zu einem zweiten Zähler: Wer beides kopiert, hat 20 statt zehn Versuche in 15 Minuten, mehr
+   nicht. Geräte, die vor dem Update angemeldet waren, bekommen das Cookie beim nächsten Öffnen.
 5. **Eine Bremse für alle Wege.** Anmelden, Passwort ändern und Wiederherstellen fragen dieselbe Stelle (`server/passwordGuard.ts`).
    Dazwischen wartet nichts, gleichzeitige Anfragen kommen also nicht am Zähler vorbei.
 6. **Der Anmeldecode ist der Ausweg am Rechner.** Ein neues Gerät, oder eines ohne Cookies, käme während eines andauernden Angriffs nicht
