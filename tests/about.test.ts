@@ -1,8 +1,9 @@
 // The developer mark byorri. in the app and the README, and the links of "Über Tagstep".
 import { readFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEVELOPER, PRODUCT, SOURCE_URL } from '../shared/product.ts';
 // @ts-expect-error plain JS module of the package tools
 import { textHits } from '../tools/package/privacy.mjs';
@@ -54,4 +55,22 @@ it('lets the contact address of the project through the privacy check, and no ot
   expect(textHits(`"contact": "${PRODUCT.contact}"`)).toEqual([]);
   expect(textHits(`"contact": "x${PRODUCT.contact}"`)).not.toEqual([]);
   expect(textHits('mail an test@example.invalid')).not.toEqual([]);
+});
+
+it('looks for the account name everywhere except on a runner of GitHub, and for the rest there too', async () => {
+  const hits = async (github: string, text: string) => {
+    vi.resetModules();
+    vi.stubEnv('GITHUB_ACTIONS', github);
+    try {
+      // @ts-expect-error plain JS module of the package tools
+      return (await import('../tools/package/privacy.mjs')).textHits(text);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  };
+  const account = `gebaut von ${userInfo().username}`;
+  expect(await hits('', account)).not.toEqual([]);
+  expect(await hits('true', account)).toEqual([]);
+  for (const text of [`in ${homedir()} gebaut`, 'C:\\Users\\jemand\\x', 'mail an test@example.invalid'])
+    expect(await hits('true', text)).not.toEqual([]);
 });

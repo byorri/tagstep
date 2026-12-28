@@ -14,6 +14,8 @@ import {
 } from '../server/release.ts';
 // @ts-expect-error plain JS module of the release tools
 import { changelogSection, decryptKey, encryptKey, newKeyPair, signDetached } from '../tools/release/lib.mjs';
+// @ts-expect-error plain JS module of the release tools
+import { previousVersion } from '../tools/release/vorige.mjs';
 
 const NOW = new Date('2026-12-17T12:00:00Z');
 const FAST = { N: 2 ** 10, r: 8, p: 1, maxmem: 32 * 1024 * 1024 }; // test-only scrypt cost
@@ -63,6 +65,16 @@ describe('versions', () => {
   });
   it('rejects malformed versions', () => {
     for (const v of ['0.7', '07.0.0', '0.7.0-', 'v0.7.0']) expect(() => compareVersions(v, '0.7.0')).toThrow();
+  });
+  it('finds the published version before this one, whatever the order at GitHub', () => {
+    const list = ['v0.7.0-beta.8', 'v0.7.0-beta.10', 'v0.7.0-beta.6', 'notiz'].map((tag_name) => ({
+      tag_name,
+      draft: false,
+    }));
+    const releases = [{ tag_name: 'v0.7.0-beta.9', draft: true }, ...list];
+    expect(previousVersion(releases, '0.7.0-beta.11')).toBe('0.7.0-beta.10');
+    expect(previousVersion(releases, '0.7.0-beta.10')).toBe('0.7.0-beta.8');
+    expect(previousVersion(releases, '0.7.0-beta.6')).toBeUndefined();
   });
   it('maps versions to channels; dev builds belong to none', () => {
     expect(channelOf('0.7.0')).toBe('stable');

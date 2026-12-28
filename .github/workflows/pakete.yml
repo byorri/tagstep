@@ -1,0 +1,200 @@
+# Builds the packages of a release on throwaway runners of GitHub and tests exactly these files (ADR 0023). Started by hand
+# for a commit on main. Nothing is signed or published here: no key and no other secret exists on GitHub, approving a
+# release stays on the publisher's PC (tools/release/freigeben.mjs, ADR 0009).
+# A pull request that changes the packaging runs the same, but keeps no set of packages.
+# Actions are pinned to a commit, the version stands behind it.
+name: Pakete
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/pakete.yml
+      - tools/package/**
+      - tools/release/vorige.mjs
+      - docker/**
+      - Dockerfile
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # the version of the Windows package; build.mjs asks for the licence file of exactly this one
+  NODE: 24.24.0
+  INNO: 6.7.4
+  INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+  # a runner has no restore points and no other programs that tools/package/platz.mjs would have to protect
+  LERNPILOT_LAUF: github
+
+jobs:
+  windows:
+    name: Windows-Setup bauen
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+      # a published version never changes, so its number is used up
+      - name: Version noch frei
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::$version ist schon veröffentlicht. Erst die Version in package.json erhöhen."
+            exit 1
+          fi
+      - name: Inno Setup laden, prüfen, einrichten
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          curl.exe -fsSL --retry 3 -o $setup "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO -replace '\.', '_')/innosetup-$env:INNO.exe"
+          if ($LASTEXITCODE) { throw 'Inno Setup nicht geladen' }
+          if ((Get-FileHash $setup).Hash -ne $env:INNO_SHA256) { throw 'Inno Setup: Prüfsumme falsch' }
+          $s = Get-AuthenticodeSignature $setup
+          "$($s.Status): $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { throw 'Inno Setup ist nicht gültig signiert' }
+          $dir = "$env:RUNNER_TEMP\inno"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', "/DIR=$dir" -Wait
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
+      - run: npm ci --no-audit --no-fund
+      # not from PowerShell 7, whose module path would reach the Windows PowerShell that reads the signatures
+      - run: node tools/package/build.mjs --out release/pakete
+        shell: cmd
+      - name: Herkunft festhalten
+        shell: bash
+        working-directory: release/pakete
+        run: |
+          { echo "Quelle: https://github.com/$GITHUB_REPOSITORY/commit/$(git rev-parse HEAD)"
+            echo "Lauf: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID, Versuch $GITHUB_RUN_ATTEMPT"
+            echo "Windows: $ImageOS $ImageVersion, Node $(node -v), npm $(npm -v), Inno Setup $INNO"
+            sha256sum *.exe *.json *.tar; } | tee herkunft-windows.txt
+          { echo '```'; cat herkunft-windows.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-unsigniert
+          path: |
+            release/pakete/*.exe
+            release/pakete/*.sha256
+            release/pakete/*.json
+            release/pakete/*.tar
+            release/pakete/SHA256SUMS
+            release/pakete/herkunft-windows.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  installation:
+    name: Setup prüfen (${{ matrix.test }})
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [installation, fenster, versionswechsel]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-unsigniert
+          path: release/pakete
+      - name: Vorige Version laden, Signatur prüfen
+        id: vorige
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node tools/release/vorige.mjs release/pakete setup)
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+        if: matrix.test == 'versionswechsel'
+      # Windows PowerShell 5.1, as on every PC
+      - name: Prüfen
+        shell: powershell
+        env:
+          TEST: ${{ matrix.test }}
+          ALT: Tagstep-Setup-${{ steps.vorige.outputs.version }}.exe
+          NEU: Tagstep-Setup-${{ needs.windows.outputs.version }}.exe
+        run: tools\package\sandbox\auf-github.ps1 -Test $env:TEST -Old $env:ALT -New $env:NEU -From release\pakete
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ergebnis-${{ matrix.test }}
+          path: C:\out
+          retention-days: 7
+
+  docker:
+    name: Docker-Archive bauen und prüfen
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-unsigniert
+          path: release/pakete
+      # the image store of the earlier releases: `docker save` writes compressed layers
+      - name: Docker einstellen, ARM64 nachbilden
+        run: |
+          (sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}') | jq '.features["containerd-snapshotter"] = true' > "$RUNNER_TEMP/daemon.json"
+          sudo install -m 644 "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+      - run: node tools/package/docker.mjs --out release/pakete
+      - name: Herkunft festhalten
+        working-directory: release/pakete
+        run: |
+          sha256sum -c SHA256SUMS
+          { echo "Docker: $ImageOS $ImageVersion, Docker $(docker version -f '{{.Server.Version}}'), $(docker buildx version)"
+            sha256sum *.tar docker-compose.yml env.example; } | tee herkunft-docker.txt
+          { echo '```'; cat herkunft-docker.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # the archives as a user loads them, updated from the version before
+      - name: Archive laden, Containertest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          alt=$(node tools/release/vorige.mjs "$RUNNER_TEMP/vorige" amd64)
+          docker image rm -f "lernpilot:$VERSION" lernpilot:beta
+          docker load -i "$RUNNER_TEMP/vorige/lernpilot-$alt-amd64.tar"
+          docker load -i "release/pakete/lernpilot-$VERSION-arm64.tar"
+          docker tag "lernpilot:$VERSION" "lernpilot-arm64:$VERSION"
+          docker load -i "release/pakete/lernpilot-$VERSION-amd64.tar"
+          sh docker/test-docker.sh "$RUNNER_TEMP/container" "lernpilot:$alt" "lernpilot:$VERSION" 8467 "lernpilot-arm64:$VERSION"
+          tail -1 "$RUNNER_TEMP/container/ergebnis.txt" | grep -q 'FERTIG, Fehler: 0$'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ergebnis-docker
+          path: ${{ runner.temp }}/container/ergebnis.txt
+          retention-days: 7
+      # everything freigeben.mjs needs in one folder; removed again after the time it takes to fetch it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: pakete-unsigniert
+          path: release/pakete
+          retention-days: 3
+          if-no-files-found: error

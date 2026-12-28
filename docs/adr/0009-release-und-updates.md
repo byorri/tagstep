@@ -2,7 +2,8 @@
 
 - Status: **angenommen** (17.12.2026, umgesetzt ab 0.7.0-beta.1); Zugang und Ablauf in der App sind in ADR 0011 genauer festgelegt
 - Ergänzt: ADR 0007 (Windows), ADR 0008 (Docker)
-- Geändert durch: ADR 0016 (Releases im Quellcode-Repository, kein Zugang nötig; ersetzt die Punkte 1 und 8 in diesem Teil)
+- Geändert durch: ADR 0016 (Releases im Quellcode-Repository, kein Zugang nötig; ersetzt die Punkte 1 und 8 in diesem Teil),
+  ADR 0023 (Bau und Prüfung auf GitHub, Start von Hand; ersetzt Punkt 2)
 
 ## Kontext
 

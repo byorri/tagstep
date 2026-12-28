@@ -180,6 +180,9 @@ Ein Release besteht aus dem Windows-Setup, den Docker-Images, `SHA256SUMS` und e
 (`manifest-<Kanal>.json`). Beschreibung und Prüfsummen sind mit Ed25519 signiert. Der private Schlüssel liegt nur beim
 Herausgeber, nie im Repository oder in der CI. Die öffentlichen Schlüssel stehen in `product.json`.
 
+Gebaut und geprüft werden die Pakete von einem öffentlichen Ablauf auf GitHub, aus einem Commit auf `main`. Signiert und
+veröffentlicht wird erst danach beim Herausgeber ([ADR 0023](adr/0023-pakete-auf-github.md)).
+
 Die App prüft Signatur, Kanal, Version, Reihenfolge, Ablaufdatum, Größe und Prüfsumme, bevor sie ein Update anbietet.
 Installiert wird nur unter Windows, erst nach Bestätigung und nach einer geprüften Sicherung. In Docker zeigt sie nur die
 Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-updates-ohne-anmeldung.md)). Steht in
@@ -210,5 +213,6 @@ Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-up
 | [0020](adr/0020-links-im-standardbrowser.md) | Links aus der Windows-App im Standardbrowser |
 | [0021](adr/0021-umwandeln.md) | Text und Blöcke umwandeln, Rückfrage vor Verlusten |
 | [0022](adr/0022-passwort-raten.md) | Raten des Passworts bremsen, ohne den Besitzer auszusperren |
+| [0023](adr/0023-pakete-auf-github.md) | Pakete auf GitHub bauen und prüfen, Signatur beim Herausgeber |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.
