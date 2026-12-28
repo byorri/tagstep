@@ -2,7 +2,7 @@
 // Takes screenshots and measures what the eye would notice: horizontal scrolling, a toolbar that does not fit,
 // a sidebar that needs its own scrollbar, how far down the note starts.
 //
-//   node e2e/layout.mjs <baseUrl> <outDir> [--code=<setup code>] [--assert] [--sizes=<regex>]
+//   node e2e/layout.mjs <baseUrl> <outDir> [--code=<setup code>] [--assert] [--sizes=<part of a name>,…]
 //
 // --sizes: only these window sizes, to run parts at the same time (each on a server and data folder of its own).
 // The server must already run and use a throwaway data folder (setup is done here, with the code the server prints).
@@ -19,7 +19,7 @@ const [base = 'http://localhost:8441', out = 'test-results/layout'] = process.ar
   .slice(2)
   .filter((a) => !a.startsWith('--'));
 const ASSERT = process.argv.includes('--assert');
-const ONLY = new RegExp(process.argv.find((a) => a.startsWith('--sizes='))?.slice(8) ?? '');
+const ONLY = (process.argv.find((a) => a.startsWith('--sizes='))?.slice(8) ?? '').split(',');
 const CODE = process.argv.find((a) => a.startsWith('--code='))?.slice(7);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const AXE = readFileSync(join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8');
@@ -73,6 +73,20 @@ const PAGES = [
     },
     after: (page) => page.unroute('**/api/status'),
   },
+  // the section of the Windows app, with the longest text it has
+  {
+    name: 'einstellungen-windows',
+    hash: '#/einstellungen',
+    before: async (page) => {
+      await page.route('**/api/status', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), deployment: 'windows' } });
+      });
+      await page.route('**/api/autostart', (route) => route.fulfill({ json: { state: 'gesperrt', canChange: true } }));
+    },
+    open: (page) => page.getByRole('region', { name: 'Windows-App' }).locator('.lp-banner').scrollIntoViewIfNeeded(),
+    after: (page) => page.unroute('**/api/status').then(() => page.unroute('**/api/autostart')),
+  },
   // a day that cannot be drawn, with a change the server does not have
   {
     name: 'fehlerseite',
@@ -92,7 +106,31 @@ const PAGES = [
     },
     after: (page) => page.unroute('**/api/days/2026-11-12'),
   },
+  // the sign-in page after "Passwort vergessen?": the longest help (Docker) and the hint of the Windows app
+  {
+    name: 'passwort-docker',
+    hash: '#/',
+    open: (page) => forgotPassword(page, { deployment: 'docker', resetWindow: false }),
+    after: (page) => page.unroute('**/api/session').then(() => page.reload()),
+  },
+  {
+    name: 'passwort-fenster',
+    hash: '#/',
+    open: (page) => forgotPassword(page, { deployment: 'windows', resetWindow: true }),
+    after: (page) => page.unroute('**/api/session').then(() => page.reload()),
+  },
 ];
+/** the page as a signed-out device sees it; the session itself stays */
+async function forgotPassword(page, how) {
+  const session = { authenticated: false, setupNeeded: false, version: '0.0.0', ...how };
+  await page.route('**/api/session', (route) => route.fulfill({ json: session }));
+  await page.route('**/api/password/window', (route) => route.fulfill({ status: 202, json: { ok: true } }), {
+    times: 1,
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Passwort vergessen?' }).click();
+  await page.locator('.lp-login__steps, .lp-login [role="status"]').first().waitFor();
+}
 const THEMES = ['dunkel', 'hell'];
 /** opened over the day page; `open` runs in the page */
 const DIALOGS = [
@@ -241,7 +279,7 @@ async function headerStability(ctx, page) {
   };
 }
 
-for (const size of SIZES.filter((s) => ONLY.test(s.name))) {
+for (const size of SIZES.filter((s) => ONLY.some((part) => s.name.includes(part)))) {
   for (const theme of THEMES) {
     const ctx = await browser.newContext({
       viewport: { width: size.width, height: size.height },

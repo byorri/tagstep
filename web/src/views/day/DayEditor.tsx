@@ -28,14 +28,16 @@ import { Icon } from '../../components/Icon.tsx';
 import { handleCodeKey } from '../../editor/codeKeys.ts';
 import { type ColumnAction, columnActions } from '../../editor/columnOps.ts';
 import { applyColumnChange, columnDropCursor, dropBeside, newId } from '../../editor/columns.ts';
+import { type ConvertRequest, convertKeys } from '../../editor/convert.ts';
 import { canFormat, FormatterUnavailable, formatCode } from '../../editor/formatCode.ts';
 import { pasteLinks } from '../../editor/pasteLinks.ts';
 import { askAbout, COLUMN_ACTIONS, documentOf, type LpEditor, schema, slashItems } from '../../editor/schema.tsx';
 import { copyText } from '../../lib/clipboard.ts';
-import { PLAYGROUND_EVENT } from '../../lib/events.ts';
+import { CONVERT_ASK_EVENT, PLAYGROUND_EVENT } from '../../lib/events.ts';
 import { useCurrentColorScheme } from '../../lib/theme.ts';
 import { type ApplyResult, type PlaygroundFile, playgroundFiles } from '../../playground/files.ts';
 import { warmSandbox } from '../../playground/sandboxProcess.ts';
+import { ConvertDialog, ConvertItem, ConvertToolbar } from './ConvertControls.tsx';
 import { EditorToolbar } from './EditorToolbar.tsx';
 import { Lightbox, type LightboxImage } from './Lightbox.tsx';
 import { MarkEditor } from './MarkEditor.tsx';
@@ -102,6 +104,7 @@ function ColumnItems() {
 function BlockMenu() {
   return (
     <DragHandleMenu>
+      <ConvertItem />
       <AskAboutItem />
       <ColumnItems />
       <RemoveBlockItem>{de.drag_handle.delete_menuitem}</RemoveBlockItem>
@@ -176,7 +179,8 @@ export function DayEditor({
       defaultPasteHandler({ plainTextAsMarkdown: false, prioritizeMarkdownOverHTML: false }),
     // nor '**fett**' or `code` into marks; a pasted address still becomes a link (its text stays the same)
     // pasteLinks keeps "Frage dazu" pointing at its block when both are cut and pasted elsewhere
-    _tiptapOptions: { enablePasteRules: ['link'], extensions: [pasteLinks] },
+    // convertKeys: the keys of "Umwandeln", and nothing a marker holds is lost when BlockNote turns it into text
+    _tiptapOptions: { enablePasteRules: ['link'], extensions: [pasteLinks, convertKeys(() => editorRef.current)] },
     // a vertical line where a dragged block would stand beside another (columns.ts)
     dropCursor: columnDropCursor,
     extensions: [syntaxHighlighter],
@@ -202,6 +206,7 @@ export function DayEditor({
     files: PlaygroundFile[];
     start: string;
   } | null>(null);
+  const [converting, setConverting] = useState<ConvertRequest | null>(null);
   const [copied, setCopied] = useState(false);
   const [formatNote, setFormatNote] = useState('');
   // topics are coloured anew in a pause of typing: on a long day the walk over all text costs a few ms per key
@@ -220,6 +225,12 @@ export function DayEditor({
   }, []);
 
   useJumpToBlock(wrap, block);
+
+  useEffect(() => {
+    const onAsk = (e: Event) => setConverting((e as CustomEvent<ConvertRequest>).detail);
+    window.addEventListener(CONVERT_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(CONVERT_ASK_EVENT, onAsk);
+  }, []);
 
   // the playground opens the section of a code block or live preview; it works on a copy of the code
   const openPlayground = useCallback(
@@ -497,6 +508,7 @@ export function DayEditor({
           theme={colorScheme}
           slashMenu={false}
           sideMenu={false}
+          formattingToolbar={false}
           onChange={() => {
             onChange(editor);
             window.clearTimeout(paintTimer.current);
@@ -509,6 +521,7 @@ export function DayEditor({
           />
           <SuggestionMenuController triggerCharacter="#" getItems={tagItems} />
           <SideMenuController sideMenu={LpSideMenu} />
+          <ConvertToolbar />
           {active && (
             // follows the active block; the only position that cannot live in the stylesheet
             <div
@@ -619,6 +632,15 @@ export function DayEditor({
             }}
           />
         </Suspense>
+      )}
+      {converting && (
+        <ConvertDialog
+          request={converting}
+          onClose={() => {
+            setConverting(null);
+            editor.focus();
+          }}
+        />
       )}
       {marking && <MarkEditor src={marking.src} alt={marking.alt} value={marking.marks} onDone={marked} />}
     </section>

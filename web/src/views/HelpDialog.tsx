@@ -6,6 +6,10 @@ const KEYS: [string, string][] = [
   ['Strg + V', 'Screenshot, Code aus VS Code oder Text einfügen'],
   ['/', 'Am Zeilenanfang: Block einfügen (Frage, Merksatz, Code, Tabelle …)'],
   ['#', 'Thema vergeben, zum Beispiel #css'],
+  ['## / - / 1.', 'Am Zeilenanfang, dann Leertaste: Überschrift / Aufzählung / nummerierte Liste'],
+  ['Strg + Umschalt + 1 bis 5', 'Umwandeln in Frage, Merksatz, Fehler, Tipp oder Erklärung'],
+  ['Strg + Umschalt + 7 / 8 / 9', 'Umwandeln in nummerierte Liste / Aufzählung / Checkliste'],
+  ['Rücktaste am Blockanfang', 'Macht aus Überschrift, Liste oder Markierung wieder normalen Text'],
   ['Strg + Umschalt + F', 'Fokusmodus an/aus'],
   ['Strg + <', 'Seitenleiste ein-/ausblenden'],
   ['Strg + Z / Strg + Y', 'Rückgängig / Wiederholen'],
@@ -14,7 +18,7 @@ const KEYS: [string, string][] = [
   ['Tab / Umschalt + Tab', 'Einrücken / ausrücken, auch die Antwort unter einer Frage'],
   ['Strg + Umschalt + ↑ / ↓', 'Block nach oben / unten verschieben'],
   ['Block am Griff ⋮⋮ ziehen', 'Am linken oder rechten Rand eines anderen Blocks abgelegt: daneben, in Spalten'],
-  ['Griff ⋮⋮ anklicken', 'Blockmenü: Frage dazu, neben den Block darüber, Spalten auflösen'],
+  ['Griff ⋮⋮ anklicken', 'Blockmenü: Umwandeln in, Frage dazu, neben den Block darüber, Spalten auflösen'],
   ['← / → auf dem Spaltentrenner', 'Spaltenbreite ändern; Pos1 oder Doppelklick macht beide gleich breit'],
   ['Tab im Codeblock', 'HTML/CSS: Emmet-Kürzel erweitern (ul>li*3, df, .karte display: flex), sonst einrücken'],
   ['Enter im Codeblock', 'Neue Zeile mit passender Einrückung; Umschalt + Enter verlässt den Codeblock'],
@@ -65,6 +69,17 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Eine Frage wird zur Lernkarte unter „Wiederholen“, sobald die Antwort eingerückt unter ihr steht: nach der
           Frage Enter, dann Tab.
         </li>
+        <li>
+          Erst mitschreiben, später ordnen: Markiere Text und wähle in der Werkzeugleiste zum Beispiel „Merksatz“.
+          Umgewandelt wird genau das Markierte, auch ein einzelner Satz oder mehrere Blöcke. Ohne Markierung gilt der
+          Absatz mit dem Cursor. Alle Typen stehen im Blockmenü am Griff ⋮⋮ unter „Umwandeln in“ und in der Leiste am
+          markierten Text.
+        </li>
+        <li>
+          Würde beim Umwandeln etwas entfallen, etwa ein Termin zum Nachfragen, fragt {APP_NAME} vorher. Eine Quelle
+          bleibt als Text stehen. Strg + Z nimmt jede Umwandlung in einem Schritt zurück.
+        </li>
+        <li>Wird aus einem Codeblock normaler Text, gelten Wörter mit #, etwa #box in CSS, danach als Thema.</li>
         <li>
           „Vorschau“ an einem HTML-, CSS- oder JavaScript-Codeblock stellt eine Live-Vorschau in die Mitschrift, die dem
           Code beim Tippen folgt.

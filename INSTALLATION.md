@@ -100,6 +100,15 @@ Der vorherige Stand bleibt als `vor-wiederherstellung-<Zeit>.db` im Datenordner 
 
 Einzelne Tage lassen sich ohne Wiederherstellung über **Versionen** im Tag zurückholen.
 
+### Passwort vergessen
+
+Am Server-PC im Programmordner `passwort-lernpilot.cmd` doppelklicken und zweimal das neue Passwort eingeben, die Eingabe bleibt
+unsichtbar. Unter Linux und macOS im selben Ordner `npm run passwort`. Tagstep darf dabei laufen, muss aber nicht. Ausführen muss es der
+Benutzer, dem die Daten gehören. Läuft Tagstep mit `LERNPILOT_HOME`, gilt dieselbe Angabe auch hier.
+
+Einträge, Bilder, Versionen und Sicherungen bleiben unverändert, alle Geräte melden sich danach neu an. Eine Sicherung braucht es dafür
+nicht. Als Notfalllösung bleibt der Weg von Hand: Datenordner umbenennen, neu einrichten, letzte Sicherung wiederherstellen (wie oben).
+
 ## 6. Aktualisieren
 
 Vorher unter **Einstellungen → Daten und Sicherung** auf **Jetzt sichern** klicken. Dann im geklonten Ordner den neuen Stand holen und neu installieren:

@@ -1,6 +1,7 @@
 import { SuggestionMenu } from '@blocknote/core/extensions';
 import type { CalloutKind } from '../../../../shared/document.ts';
 import { Icon, type IconName, KindIcon } from '../../components/Icon.tsx';
+import { CODE, convertForTool, HEADING, marker } from '../../editor/convert.ts';
 import { addColumns, insertBlockOfType, insertMarker, type LpEditor } from '../../editor/schema.tsx';
 
 type Tool =
@@ -22,18 +23,22 @@ const TOOLS: Tool[] = [
   { id: 'columns', label: 'Spalten', icon: 'columns' },
 ];
 
+/**
+ * Marked text, or a paragraph with the cursor in it, turns into what the tool stands for; elsewhere, and in an empty
+ * line, the tool inserts its block (ADR 0021).
+ */
 export function EditorToolbar({ editor, onImage }: { editor: LpEditor; onImage: () => void }) {
   const run = (tool: Tool) => {
-    if ('kind' in tool) return insertMarker(editor, tool.kind);
+    if ('kind' in tool) return convertForTool(editor, marker(tool.kind)) || insertMarker(editor, tool.kind);
     switch (tool.id) {
       case 'image':
         return onImage();
       case 'code':
-        return insertBlockOfType(editor, 'codeBlock');
+        return convertForTool(editor, CODE) || insertBlockOfType(editor, 'codeBlock');
       case 'table':
         return insertBlockOfType(editor, 'table');
       case 'heading':
-        return insertBlockOfType(editor, 'heading');
+        return convertForTool(editor, HEADING) || insertBlockOfType(editor, 'heading');
       case 'columns':
         return addColumns(editor);
       case 'tag':

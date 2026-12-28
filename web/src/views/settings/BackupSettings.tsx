@@ -27,6 +27,7 @@ export type Status = {
   targetsFromEnv?: boolean;
   deployment?: string;
   lastRestore: RestoreRecord | null;
+  passwordChange: { at: string; origin: 'einrichtung' | 'app' | 'rechner' } | null;
 };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

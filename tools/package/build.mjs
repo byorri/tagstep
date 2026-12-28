@@ -66,7 +66,7 @@ rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(APP, { recursive: true });
 
 step('Quelltext aus git (HEAD)');
-const files = run('git', ['ls-tree', '-r', '--name-only', 'HEAD', '--', 'server', 'shared', 'scripts/restore.ts', 'package.json', 'package-lock.json', 'product.json'])
+const files = run('git', ['ls-tree', '-r', '--name-only', 'HEAD', '--', 'server', 'shared', 'scripts/restore.ts', 'scripts/passwort.ts', 'package.json', 'package-lock.json', 'product.json'])
   .split('\n')
   .filter(Boolean);
 for (const f of files) {
@@ -144,7 +144,7 @@ run(CSC, [
   '-r:System.Drawing.dll',
   '-r:System.Management.dll',
   '-r:System.Security.dll',
-  join(ROOT, 'tools', 'package', 'launcher', 'Starter.cs'),
+  ...['Starter.cs', 'PasswordDialog.cs', 'Autostart.cs'].map((f) => join(ROOT, 'tools', 'package', 'launcher', f)),
   gen,
 ]);
 rmSync(gen);

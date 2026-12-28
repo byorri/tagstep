@@ -30,6 +30,8 @@ Bis Version 0.7.0-beta.3 hieß die App LernPilot. Einige technische Namen erinne
 - **Mitschreiben:** Text, Listen, Tabellen, Spalten, Screenshots mit Strg+V, Code aus VS Code mit Sprache und Hervorhebung.
 - **Bilder erklären:** Pfeile, Rahmen und Beschriftungen direkt im Screenshot, das Original bleibt unverändert.
 - **Markieren:** Fragen (offen oder geklärt), Merksätze, Tipps, Fehler und Erklärungen mit Quelle. Themen mit `#name`.
+- **Später ordnen:** Ein Satz, ein Absatz oder mehrere Blöcke werden nachträglich zu Frage, Merksatz, Überschrift, Liste oder
+  Codeblock.
 - **Ausprobieren:** HTML, CSS und JavaScript aus der Mitschrift in einer Live-Vorschau oder in der Spielwiese mit Editor
   und Konsole, abgeschottet von den eigenen Daten.
 - **Wiederfinden:** Suche mit Strg+K über Text, Code und Bildbeschreibungen, auch nach Wortteilen.
@@ -111,6 +113,7 @@ mit denselben Variablen.
 | `npm run e2e:updates` | Update-Ablauf im Browser mit nachgebildetem GitHub |
 | `npm run e2e:layout -- <Adresse> <Ordner> --assert` | Layout und Barrierefreiheit in acht Fenstergrößen, hell und dunkel |
 | `npm run restore -- "<Sicherungsordner>"` | Sicherung zurückspielen, Tagstep vorher beenden |
+| `npm run passwort` | Neues Passwort festlegen, wenn das alte vergessen ist |
 
 - [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md): Aufbau, Datenhaltung, Sicherheit und Entscheidungen
 - [CODE_GUIDELINES.md](CODE_GUIDELINES.md): Regeln für Code, Gestaltung und Tests

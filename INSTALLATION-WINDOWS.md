@@ -16,7 +16,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
 ## Installieren
 
 1. Auf der Seite [Releases](https://github.com/byorri/tagstep/releases) bei der neuesten Version unter *Assets*
-   `Tagstep-Setup-0.7.0-beta.8.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
+   `Tagstep-Setup-0.7.0-beta.9.exe` und `SHA256SUMS` herunterladen, beide in denselben Ordner.
 2. Doppelklick auf das Setup.
 3. **Windows warnt:** „Der Computer wurde durch Windows geschützt“. Dem Setup fehlt noch eine Windows-Codesignatur,
    Windows kennt den Herausgeber deshalb nicht. Prüfe erst die Datei, bevor du die Warnung
@@ -26,7 +26,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
    - Diese Zeile einfügen und Enter drücken:
 
      ```powershell
-     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.8.exe).Hash .\SHA256SUMS).Line
+     (Select-String (Get-FileHash .\Tagstep-Setup-0.7.0-beta.9.exe).Hash .\SHA256SUMS).Line
      ```
 
    - **Erscheint eine Zeile, die mit dem Namen des Setups endet,** hast du genau die Datei von der Release-Seite. Starte das Setup
@@ -44,7 +44,7 @@ Tagstep ist eine Beta. Lies vor der Installation bitte die [bekannten Einschrän
    [Docker Desktop](INSTALLATION-DOCKER.md#windows-pc-mit-docker-desktop) ist auf echten PCs noch ungeprüft. Ob die Funktion bei dir an ist, siehst
    du unter *Windows-Sicherheit → App- & Browsersteuerung → Intelligente App-Steuerung* (nur ansehen, nichts ändern).
 4. Das Setup fragt nur, ob es eine Desktop-Verknüpfung (empfohlen) und einen Autostart (optional) anlegen soll.
-   Installiert wird in deinen Benutzerordner.
+   Installiert wird in deinen Benutzerordner. Den Autostart kannst du später jederzeit ändern ([Autostart](#autostart)).
 5. Am Ende „Tagstep jetzt starten“ angehakt lassen.
 
 ## Erster Start
@@ -57,11 +57,23 @@ Rechtsklick darauf:
 
 - **Tagstep öffnen:** öffnet das Fenster wieder. Ein Doppelklick auf das Symbol tut dasselbe.
 - **Sicherung wiederherstellen …:** siehe `UPDATE-UND-SICHERUNG.md`.
+- **Passwort zurücksetzen …:** legt ein neues Passwort fest, wenn du das alte vergessen hast.
 - **Datenordner öffnen:** zeigt, wo deine Daten liegen.
 - **Beenden:** beendet Tagstep vollständig (vorher wird gesichert).
 
 Das Fenster zu schließen beendet Tagstep nicht. Es läuft im Infobereich weiter, bis du **Beenden** wählst oder
 dich abmeldest. Läuft Tagstep schon, öffnet ein zweiter Klick auf die Verknüpfung nur das Fenster.
+
+Links zu anderen Webseiten öffnen sich in dem Browser, den du in Windows als Standard festgelegt hast. Blinkt er nur in der
+Taskleiste, ist die Seite schon offen und liegt hinter dem Tagstep-Fenster.
+
+## Autostart
+
+Unter *Einstellungen → Windows-App* legst du fest, ob Tagstep beim Anmelden an Windows im Hintergrund startet. Es öffnet sich dabei kein
+Fenster, nur das Symbol im Infobereich erscheint. Ändern lässt es sich nur an dem PC, auf dem Tagstep läuft.
+
+Steht dort **In Windows ausgeschaltet**, wurde Tagstep in Windows selbst abgestellt. Einschalten geht dann nur dort:
+*Windows-Einstellungen → Apps → Autostart*.
 
 ## Wo liegt was?
 
@@ -85,7 +97,8 @@ Installation wieder verwendet.
   (`%LOCALAPPDATA%\LernPilotApp\logs\server.log`). Melde es bitte wie in [FEEDBACK.md](FEEDBACK.md) beschrieben,
   mit der Meldung im Wortlaut. Das Protokoll bitte nicht anhängen: Es enthält keine Einträge, aber vielleicht Ordnerpfade und
   Rechnernamen.
-- Passwort vergessen: [so kommst du wieder an deine Einträge](UPDATE-UND-SICHERUNG.md#passwort-vergessen-windows-app).
+- Passwort vergessen: Auf der Anmeldeseite **Passwort vergessen?** wählen oder Rechtsklick auf das Tagstep-Symbol im
+  Infobereich → **Passwort zurücksetzen …**. Mehr dazu unter [Passwort vergessen](UPDATE-UND-SICHERUNG.md#passwort-vergessen).
 - „Der Server hat sich nach 90 Sekunden nicht gemeldet“ nach einem Update:
   [das liegt an einer sehr großen Datenbank](UPDATE-UND-SICHERUNG.md#wenn-der-erste-start-zu-lange-dauert).
 - Das Fenster ist leer oder hängt: Tagstep über das Symbol **Beenden** und neu starten.

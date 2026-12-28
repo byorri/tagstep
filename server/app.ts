@@ -9,18 +9,20 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { SANDBOX_POLICY } from '../shared/playground.ts';
 import { PRODUCT } from '../shared/product.ts';
 import { checkSession, SESSION_COOKIE } from './auth.ts';
+import { type Autostart, windowsAutostart } from './autostart.ts';
 import type { Config } from './config.ts';
 import { CONTROL_ROUTE, type Control, registerControlRoute } from './control.ts';
 import { noteError } from './errorLog.ts';
 import { MAX_FILE_BYTES } from './files.ts';
 import { registerDayRoutes } from './routes/days.ts';
 import { registerFileRoutes } from './routes/files.ts';
+import { LINK_ROUTE, registerLinkRoutes } from './routes/links.ts';
 import { registerOperationRoutes } from './routes/operations.ts';
 import { registerPreferenceRoutes } from './routes/preferences.ts';
 import { registerReportRoutes } from './routes/report.ts';
 import { registerRestoreRoutes } from './routes/restore.ts';
 import { registerReviewRoutes } from './routes/review.ts';
-import { registerSessionRoutes } from './routes/session.ts';
+import { RESET_WINDOW_ROUTE, registerSessionRoutes } from './routes/session.ts';
 import { registerUpdateRoutes } from './routes/updates.ts';
 import { registerViewRoutes } from './routes/views.ts';
 import { hostAllowed, normalizeHost, sameSite } from './security.ts';
@@ -41,8 +43,18 @@ const UPLOAD_TYPES = [
 ];
 
 /** Route patterns reachable without a session. Everything else needs one (fail closed). '/*' is the static web app (dist/). */
-// the stop route checks its own token (server/control.ts)
-const PUBLIC_ROUTES = new Set(['/api/session', '/api/login', '/api/setup', '/api/health', CONTROL_ROUTE, '/', '/*']);
+// the stop route checks its own token (server/control.ts); the window route takes no password (routes/session.ts)
+const PUBLIC_ROUTES = new Set([
+  '/api/session',
+  '/api/login',
+  '/api/setup',
+  '/api/health',
+  CONTROL_ROUTE,
+  RESET_WINDOW_ROUTE,
+  LINK_ROUTE, // checks the session itself
+  '/',
+  '/*',
+]);
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -65,6 +77,10 @@ export async function buildApp(
     logger?: boolean;
     control?: Control;
     setupCode?: string;
+    showResetWindow?: () => void;
+    openLink?: (url: string) => void;
+    /** a test double for the starter */
+    autostart?: Autostart;
     /** test doubles and the starter's channel for the update function (ADR 0011) */
     updates?: Partial<Pick<UpdateDeps, 'fetch' | 'now' | 'signalStarter' | 'installed' | 'product'>>;
   } = {},
@@ -109,13 +125,21 @@ export async function buildApp(
     reply.code(code).send({ error: code >= 500 ? 'Interner Fehler' : err.message });
   });
 
-  registerSessionRoutes(app, db, opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined);
+  registerSessionRoutes(app, db, {
+    deployment: cfg.deployment,
+    setup: opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined,
+    showResetWindow: opts.showResetWindow,
+    opensLinks: !!opts.openLink,
+  });
+  registerLinkRoutes(app, db, opts.openLink);
   registerDayRoutes(app, db);
   registerFileRoutes(app, db, cfg.home);
   registerViewRoutes(app, db);
   registerReviewRoutes(app, db);
   registerPreferenceRoutes(app, db);
-  registerOperationRoutes(app, db, cfg);
+  // the starter lies next to the app folder in the installed Windows app
+  const starter = cfg.deployment === 'windows' ? join(ROOT, '..', `${PRODUCT.exeName}.exe`) : undefined;
+  registerOperationRoutes(app, db, cfg, opts.autostart ?? (starter ? windowsAutostart(starter) : undefined));
   registerReportRoutes(app, db, cfg);
   registerRestoreRoutes(app, db, cfg);
   registerControlRoute(app, opts.control);
@@ -126,8 +150,7 @@ export async function buildApp(
     // product.json is the one source; its key roles are checked when a manifest is verified (release.ts)
     product: PRODUCT as UpdateProduct,
     db,
-    // the starter lies next to the app folder in the installed Windows app
-    vault: cfg.deployment === 'windows' ? windowsVault(join(ROOT, '..', `${PRODUCT.exeName}.exe`)) : undefined,
+    vault: starter ? windowsVault(starter) : undefined,
     ...opts.updates,
   });
   updates.tidy();

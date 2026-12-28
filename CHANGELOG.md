@@ -2,6 +2,49 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.9] – 2026-12-28
+
+Neu:
+- **Passwort vergessen:** Ein neues Passwort lässt sich jetzt direkt an dem Rechner festlegen, auf dem Tagstep läuft. In der Windows-App
+  über „Passwort vergessen?“ auf der Anmeldeseite oder über das Symbol im Infobereich, bei Docker und beim Start aus dem Quellcode mit
+  einem Befehl. Einträge, Bilder, Versionen und Sicherungen bleiben unverändert, alle Geräte melden sich danach neu an. Von einem anderen
+  Gerät aus geht es absichtlich nicht.
+- **Letzte Änderung des Passworts:** Unter *Einstellungen → Zugang und Sicherheit* steht, wann das Passwort zuletzt geändert wurde und
+  ob es am Rechner zurückgesetzt wurde.
+- **Autostart in den Einstellungen:** In der Windows-App schaltest du unter *Einstellungen → Windows-App* ein und aus, ob Tagstep beim
+  Anmelden an Windows startet. Dort steht der tatsächliche Stand, auch wenn der Autostart in Windows selbst ausgeschaltet ist.
+- **Umwandeln:** Schreib im Unterricht einfach mit und ordne später. Ein markierter Satz, ein Absatz oder mehrere Blöcke werden zu Text,
+  Überschrift, Frage, Merksatz, Fehler, Tipp, Erklärung, Aufzählung, nummerierter Liste oder Codeblock: über die Werkzeugleiste, die Leiste
+  am markierten Text, das Blockmenü am Griff ⋮⋮ oder Strg + Umschalt + 1 bis 5. Inhalt und Formatierung bleiben erhalten. Würde etwas
+  entfallen, etwa der Termin einer Frage, fragt Tagstep vorher. Strg + Z nimmt jede Umwandlung in einem Schritt zurück.
+
+Geändert:
+- **Markierter Text in der Werkzeugleiste:** *Merksatz* und die anderen Markierungen wandeln genau das Markierte um, bisher immer den ganzen
+  Absatz. *Überschrift* und *Code* wandeln markierten Text um, statt einen leeren Block darunter einzufügen, *Überschrift* auch den Absatz
+  mit dem Cursor.
+- **Bewertungen beim Wiederholen** bleiben erhalten, wenn eine Karte zu Text und später wieder zur Karte wird.
+
+Behoben:
+- **Verdeckte Werkzeugleiste:** Wer Text in der ersten Zeile markierte, kam nicht mehr an *Frage*, *Merksatz* und die anderen Markierungen,
+  weil die Leiste am markierten Text darüber lag. Sie steht jetzt darunter.
+- **Quelle ging verloren:** Wurde eine Erklärung wieder zu Text, verschwand die eingetragene Quelle ohne Hinweis. Jetzt steht sie am Ende
+  des Textes.
+- **Blockmenü auf dem Handy:** Die ersten Einträge langer Untermenüs lagen unter der Kopfzeile, und die Leiste am markierten Text ragte aus
+  dem Bild.
+- **Links in der Windows-App:** Links zu anderen Seiten öffnen sich jetzt in dem Browser, der in Windows als Standard festgelegt ist, statt
+  immer in Edge.
+- **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.
+- **Unscharfe Schrift unter Windows:** Bei vergrößerter Anzeige, etwa 150 %, sind die Fenster und Meldungen der Windows-App jetzt scharf.
+
+Das bleibt gleich:
+- Einträge, Bilder, Versionen, Passwort, Einstellungen, Sicherungen und der gewählte Autostart. Es gibt keine Datenumstellung.
+
+Update von 0.7.0-beta.3 oder neuer:
+- **Windows:** in der App unter Einstellungen → Version und Updates, oder `Tagstep-Setup-0.7.0-beta.9.exe` von Hand starten.
+- **Docker:** `docker load -i lernpilot-0.7.0-beta.9-<amd64|arm64>.tar` und `docker compose up -d`. An `docker-compose.yml` und
+  `.env` ist nichts zu ändern, außer dort steht eine feste Version.
+- **Zurück zu 0.7.0-beta.8** geht mit denselben Daten.
+
 ## [0.7.0-beta.8] – 2026-12-27
 
 Sicherheit:

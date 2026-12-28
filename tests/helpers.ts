@@ -2,19 +2,29 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApp } from '../server/app.ts';
-import { loadConfig } from '../server/config.ts';
+import { type Deployment, loadConfig } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { newSetupCode } from '../server/setupCode.ts';
 
 export const ORIGIN = 'http://localhost:8430';
 
+type Extra = {
+  backupTargets?: string[];
+  home?: string;
+  password?: string;
+  deployment?: Deployment;
+  /** test doubles, for example for the starter of the Windows app */
+  options?: Parameters<typeof buildApp>[2];
+};
+
 /** A server on a new data folder, or on `home` (a second start on the same data); signed in either way. */
-export async function makeApp(extra: { backupTargets?: string[]; home?: string; password?: string } = {}) {
+export async function makeApp(extra: Extra = {}) {
   const home = extra.home ?? mkdtempSync(join(tmpdir(), 'lernpilot-test-'));
   const cfg = loadConfig(home, { backupTargets: extra.backupTargets ?? [] });
+  if (extra.deployment) cfg.deployment = extra.deployment;
   const db = openDb(join(home, 'lernpilot.db'));
   const setupCode = newSetupCode(home);
-  const app = await buildApp(db, cfg, { webRoot: join(home, 'no-web'), setupCode });
+  const app = await buildApp(db, cfg, { webRoot: join(home, 'no-web'), setupCode, ...extra.options });
   const password = extra.password ?? 'geheim-123';
   // first password with the code, on a second start log in
   let r = await app.inject({

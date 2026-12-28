@@ -96,6 +96,10 @@ const app = await buildApp(db, cfg, {
   logger: false,
   setupCode,
   control: controlToken ? { token: controlToken, stop: () => void stop() } : undefined,
+  // the starter opens its window for a new password when it reads this line (ADR 0018)
+  showResetWindow: fromStarter ? () => console.log('LERNPILOT_PASSWORT') : undefined,
+  // ... opens a link with the browser chosen in Windows (ADR 0020)
+  openLink: fromStarter ? (url) => console.log(`LERNPILOT_LINK ${url}`) : undefined,
   // the starter reads the server's output and runs a verified setup (ADR 0011)
   updates: fromStarter ? { signalStarter: (line) => console.log(line) } : undefined,
 });

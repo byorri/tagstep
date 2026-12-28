@@ -50,10 +50,10 @@ Electron und Tauri wären eine teilweise Neuentwicklung ohne Gewinn für die Nut
 
 - Nur eine Instanz pro Benutzer (benannter Mutex). Ein zweiter Start öffnet nur das Fenster.
 - Startet `node.exe` ohne Fenster. Übergeben werden der Datenordner, `LERNPILOT_PORT=auto` und ein Zufallstoken für das Beenden. Der Starter hängt den Server an ein Job-Objekt mit „kill on close“, damit beim Absturz des Starters kein verwaister Server bleibt.
-- Wartet auf `/api/health` und öffnet dann ein Edge-App-Fenster: `--app=http://localhost:<port>`, eigenes Profil unter `browser\`, `--no-first-run`. Fehlt Edge, kommt der Standardbrowser. Solange kein Passwort festgelegt ist, öffnet er die Seite mit dem Einrichtungscode (ADR 0017).
+- Wartet auf `/api/health` und öffnet dann ein Edge-App-Fenster: `--app=http://localhost:<port>`, eigenes Profil unter `browser\`, `--no-first-run`. Fehlt Edge, kommt der Standardbrowser. Solange kein Passwort festgelegt ist, öffnet er die Seite mit dem Einrichtungscode (ADR 0017). Links zu anderen Seiten gehen seit 0.7.0-beta.9 an den Standardbrowser (ADR 0020).
 - Symbol im Infobereich: Öffnen, Sicherung wiederherstellen …, Datenordner öffnen, Beenden. Beenden heißt sauber: Server per Token beenden (Datenbank geschlossen), sonst nach 10 s hart.
 - Fehler (Server startet nicht, Port, beschädigte Datenbank, neuere Datenbank) als verständliche Meldung mit dem Text des Servers und dem Pfad zum Protokoll.
-- `--hintergrund` (Autostart): nur Server und Symbol, kein Fenster.
+- `--hintergrund` (Autostart): nur Server und Symbol, kein Fenster. Ein- und ausschalten lässt er sich seit 0.7.0-beta.9 auch in den Einstellungen (ADR 0019).
 
 ### Server (kleine, getestete Ergänzungen)
 

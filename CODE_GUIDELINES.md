@@ -36,7 +36,8 @@ npm run e2e:layout -- http://localhost:<port> <ordner> --assert   # bei Änderun
 Diese Stellen werden nicht aus Stilgründen vereinfacht. Jede Änderung braucht einen Test, der das Verhalten belegt:
 
 - Zugriffsschutz nach der *zugeordneten Route* (`req.routeOptions.url`) mit Positivliste `PUBLIC_ROUTES`, nicht nach der rohen URL.
-- Hostname-Prüfung (421), Herkunftsprüfung für schreibende Anfragen (403), Passwort-Einrichtung nur direkt am Server-PC.
+- Hostname-Prüfung (421), Herkunftsprüfung für schreibende Anfragen (403), Passwort-Einrichtung nur mit dem Einrichtungscode.
+- Vergessenes Passwort: Nur `scripts/passwort.ts` ersetzt es, nie eine Route. Das Passwort kommt nur über die Eingabe, nie über Argumente, Umgebungsvariablen oder das Protokoll.
 - `saveDay`: Revisionsvergleich (409 statt Überschreiben), Sicherungsstand vor großem Textverlust.
 - `DaySync`: lokaler Entwurf vor dem Senden, Konfliktkopie, Warnung vor dem Schließen bei ungesichertem Text.
 - Hochgeladene Dateien: Prüfsumme, erlaubte Typen, `sandbox`-CSP.

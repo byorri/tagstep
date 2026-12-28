@@ -66,6 +66,7 @@ const db = openDb(join(home, 'lernpilot.db'));
 if (!hasPassword(db)) setPassword(db, 'update-e2e-only');
 const app = await buildApp(db, cfg, {
   webRoot: join(repo, 'dist'),
+  autostart: deployment === 'windows' ? async () => 'ein' : undefined, // no starter here to ask
   updates: {
     installed: process.argv[5] || '0.7.0-beta.2',
     product: {

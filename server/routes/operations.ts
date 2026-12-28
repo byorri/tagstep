@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { today } from '../../shared/calendar.ts';
+import { passwordChange } from '../auth.ts';
+import type { Autostart } from '../autostart.ts';
 import { backupStatus, runBackups } from '../backup.ts';
 import { checkBackupTarget, sameDrive, saveBackupTargets } from '../backupTargets.ts';
 import type { Config } from '../config.ts';
@@ -12,7 +14,13 @@ import { isLocalDirect } from '../security.ts';
 import { parseRange } from '../validation.ts';
 import { VERSION } from '../version.ts';
 
-export function registerOperationRoutes(app: FastifyInstance, db: DatabaseSync, cfg: Config): void {
+export function registerOperationRoutes(
+  app: FastifyInstance,
+  db: DatabaseSync,
+  cfg: Config,
+  /** Windows app only */
+  autostart?: Autostart,
+): void {
   app.get('/api/status', async (req) => ({
     version: VERSION,
     backups: backupStatus(db),
@@ -23,6 +31,7 @@ export function registerOperationRoutes(app: FastifyInstance, db: DatabaseSync, 
     targetsFromEnv: cfg.targetsFromEnv,
     deployment: cfg.deployment,
     lastRestore: lastRestore(db),
+    passwordChange: passwordChange(db),
   }));
 
   app.post('/api/backups/run', async () =>
@@ -60,6 +69,24 @@ export function registerOperationRoutes(app: FastifyInstance, db: DatabaseSync, 
     cfg.backupTargets = left; // the backups already written there stay
     return { ok: true };
   });
+
+  if (autostart) {
+    const state = async (on?: boolean) => {
+      try {
+        return { state: await autostart(on) };
+      } catch (e) {
+        const what = on === undefined ? 'nicht feststellen' : 'nicht ändern';
+        throw new HttpError(409, `Der Autostart ließ sich ${what}: ${(e as Error).message}`);
+      }
+    };
+    app.get('/api/autostart', async (req) => ({ ...(await state()), canChange: isLocalDirect(req) }));
+    app.put<{ Body: { on?: unknown } }>('/api/autostart', async (req) => {
+      if (!isLocalDirect(req))
+        throw new HttpError(403, 'Der Autostart lässt sich nur an dem PC ändern, auf dem Tagstep läuft');
+      if (typeof req.body?.on !== 'boolean') throw new HttpError(400, 'Angabe fehlt: ein oder aus');
+      return { ...(await state(req.body.on)), canChange: true };
+    });
+  }
 
   // streamed: the export holds every image and may be far larger than memory should hold at once
   app.get<{ Querystring: Record<string, unknown> }>('/api/export.zip', async (req, reply) => {

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { APP_NAME } from '../../../shared/product.ts';
 import { api } from '../api.ts';
 import { Icon } from '../components/Icon.tsx';
+import { fmtMoment } from '../lib/dates.ts';
 import { type ThemeSetting, WIDTH_LABELS, type WidthSetting } from '../lib/theme.ts';
 import { CodeLanguageSettings } from './CodeLanguageSettings.tsx';
 import { AboutSection } from './settings/AboutSection.tsx';
+import { AutostartSetting } from './settings/AutostartSetting.tsx';
 import { BackupSettings, type Status } from './settings/BackupSettings.tsx';
 import { Setting, SettingsSection } from './settings/Setting.tsx';
 import { UpdateSettings } from './settings/UpdateSettings.tsx';
@@ -14,13 +16,14 @@ const SECTIONS = [
   ['einst-editor', 'Editor und Spielwiese'],
   ['einst-daten', 'Daten und Sicherung'],
   ['einst-zugang', 'Zugang und Sicherheit'],
+  ['einst-windows', 'Windows-App'],
   ['einst-ueber', 'Version und Updates'],
   ['einst-info', `Über ${APP_NAME}`],
 ] as const;
 
 /**
- * Everything on one page, in six sections with a jump list (variant A of the 0.7.0-beta.2 design): one place to
- * look, nothing hidden on subpages. Each section with settings says whom they apply to.
+ * Everything on one page, in sections with a jump list (variant A of the 0.7.0-beta.2 design): one place to look,
+ * nothing hidden on subpages. Each section with settings says whom they apply to.
  */
 export function SettingsView({
   theme,
@@ -72,13 +75,15 @@ export function SettingsView({
     target?.querySelector('h2')?.focus({ preventScroll: true });
   };
 
+  const windowsApp = status?.deployment === 'windows';
+
   return (
     <div className="lp-page lp-page--wide">
       <h1>Einstellungen</h1>
       <div className="lp-settings">
         <nav className="lp-settings__nav" aria-label="Bereiche">
           <ul>
-            {SECTIONS.map(([id, title]) => (
+            {SECTIONS.filter(([id]) => windowsApp || id !== 'einst-windows').map(([id, title]) => (
               <li key={id}>
                 <button type="button" onClick={() => jump(id)}>
                   {title}
@@ -138,6 +143,7 @@ export function SettingsView({
 
           <SettingsSection id="einst-zugang" title="Zugang und Sicherheit" scope="Gilt für alle Geräte.">
             <Setting label="Passwort">
+              {status?.passwordChange && <PasswordChange {...status.passwordChange} />}
               {pwOpen ? (
                 <form onSubmit={changePw} className="lp-form">
                   <label>
@@ -203,6 +209,16 @@ export function SettingsView({
             </Setting>
           </SettingsSection>
 
+          {windowsApp && (
+            <SettingsSection
+              id="einst-windows"
+              title="Windows-App"
+              scope={`Gilt für den PC, auf dem ${APP_NAME} läuft.`}
+            >
+              <AutostartSetting />
+            </SettingsSection>
+          )}
+
           <SettingsSection
             id="einst-ueber"
             title="Version und Updates"
@@ -220,5 +236,16 @@ export function SettingsView({
         </div>
       </div>
     </div>
+  );
+}
+
+/** A reset at the computer is the one change that needed no password, so it says what that means. */
+function PasswordChange({ at, origin }: NonNullable<Status['passwordChange']>) {
+  if (origin !== 'rechner') return <p>Zuletzt geändert: {fmtMoment(at)}.</p>;
+  return (
+    <p>
+      Zuletzt geändert: {fmtMoment(at)}, <strong>am Rechner zurückgesetzt</strong>. Warst du das nicht? Dann hatte
+      jemand Zugriff auf den Rechner, auf dem {APP_NAME} läuft.
+    </p>
   );
 }

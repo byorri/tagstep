@@ -1,7 +1,7 @@
 ﻿# Runs inside Windows Sandbox (a fresh Windows without Node, Git or network): install, first start, data, quit,
 # restart, update while running, restore, interrupted setup, start error, uninstall keeping data, reinstall.
 # C:\pkg = release folder (read-only), C:\out = results. Started by tools/package/sandbox/run.mjs.
-param([string]$Old = 'Tagstep-Setup-0.7.0-beta.7.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.8.exe')
+param([string]$Old = 'Tagstep-Setup-0.7.0-beta.8.exe', [string]$New = 'Tagstep-Setup-0.7.0-beta.9.exe')
 . "$PSScriptRoot\hilfen.ps1"
 $oldName, $oldVersion = $Old -replace '\.exe$' -split '-Setup-'
 $newName, $newVersion = $New -replace '\.exe$' -split '-Setup-'
@@ -28,7 +28,7 @@ $h = Wait-Health
 Test-Step "Erster Start: Server antwortet ($($h.version), Port $(if ($h) { Get-Port }))" { $null -ne $h }
 Start-Sleep -Seconds 10
 Save-Screen '01-erststart'
-Test-Step 'App-Fenster: Edge im App-Modus mit eigenem Profil' { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=http://localhost:\d+/' -and $_.CommandLine -match 'LernPilotApp\\browser' }).Count -ge 1 }
+Test-Step 'App-Fenster: Edge im App-Modus mit eigenem Profil' { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '--app=(http://localhost:\d+/|file:///\S+/einrichtung\.html)' -and $_.CommandLine -match 'LernPilotApp\\browser' }).Count -ge 1 }
 Test-Step 'Kein sichtbares Konsolenfenster (node.exe ohne Fenster)' { @(Get-Process node | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 0 -and @(Get-Process conhost -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 0 }
 Test-Step 'Port automatisch aus 8460-8499 und gemerkt' { $p = Get-Port; $p -ge 8460 -and $p -le 8499 }
 $script:ws = New-Object Microsoft.PowerShell.Commands.WebRequestSession
@@ -113,6 +113,16 @@ Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login
 Test-Step 'Wiederherstellen des Stands vor dem Update' { $restoreCode -eq 0 -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
+
+# 5a forgotten password (ADR 0018): the packaged program next to the running server, called like the starter's window does.
+# The window itself: tests\windows\windows-app.ps1
+$env:LERNPILOT_HOME = $data
+$password = 'beta-test-neu-456'
+$password | & "$prog\runtime\node.exe" "$prog\app\scripts\passwort.ts" --stdin | Out-Null
+$resetCode = $LASTEXITCODE
+Remove-Item Env:LERNPILOT_HOME
+Login
+Test-Step 'Neues Passwort ohne das alte: gilt sofort, der Eintrag ist da' { $resetCode -eq 0 -and (Get-DayText) -eq 'Beta-Testeintrag Sandbox' }
 
 # 5b restore in the app (settings dialog): the snapshot before the update and the backup file, each undone again
 Save-Day 'Nach dem Update geändert'
@@ -235,6 +245,10 @@ Test-Step 'Deinstallation (Exit 0): App beendet, Programm und Verknüpfungen weg
 Test-Step 'Deinstallation: Daten bleiben' { (Test-Path "$data\lernpilot.db") -and @(Get-ChildItem "$data\backups\db").Count -ge 2 }
 Test-Step 'Neuinstallation mit Autostart (Exit 0)' { (Install $New 'desktopicon,autostart') -eq 0 }
 Test-Step 'Autostart-Verknüpfung mit --hintergrund' { (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
+# switched in the app (ADR 0019); an update from the app runs with /NEUSTART and leaves it as it is
+function Update-Silent { $p = Start-Process -FilePath "C:\pkg\$New" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NEUSTART' -PassThru; $null = $p.Handle; $p.WaitForExit(); $p.ExitCode } # -Wait would also wait for the app the setup starts
+Test-Step 'In der App ausgeschaltet, nach einem Update weiter aus' { (& $exe --autostart-aus | Out-String).Trim() -eq 'aus' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop' }
+Test-Step 'In der App eingeschaltet, nach einem Update weiter an' { (& $exe --autostart-ein | Out-String).Trim() -eq 'ein' -and (Update-Silent) -eq 0 -and (Get-Links $newName) -eq 'Startmenü Desktop Autostart' }
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
 Wait-Health | Out-Null
 Login

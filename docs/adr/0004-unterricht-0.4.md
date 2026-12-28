@@ -49,7 +49,7 @@ Die E2E-Suite prüft seitdem die Konsole von Seite und Service Worker sowie die 
 
 **Welcher Tag ist heute:** Die Liste und der Hinweis fragen den Server (Europe/Berlin), „Auf nächsten Unterrichtstag“ rechnet im Browser. Auf einem Gerät in einer anderen Zeitzone können beide um einen Tag auseinanderliegen. Bewusst nicht behoben: LernPilot wird in Deutschland benutzt, und ein Offline-Fallback für einen Servertag wäre mehr Code als das Problem.
 
-**Artwechsel:** Wird eine Frage zu einem anderen Merker, bleibt `wiedervorlage` im Block stehen, zählt aber nicht mehr (der Index liest es nur bei Fragen). Wird daraus wieder eine Frage, bekommt sie einen neuen Termin, den nächsten Unterrichtstag.
+**Artwechsel:** Wird eine Frage zu einem anderen Merker, bleibt `wiedervorlage` im Block stehen, zählt aber nicht mehr (der Index liest es nur bei Fragen). Wird daraus wieder eine Frage, bekommt sie einen neuen Termin, den nächsten Unterrichtstag. (Seit 0.7.0-beta.9 behält sie einen Termin, der noch in der Zukunft liegt, siehe ADR 0021.)
 
 **Verworfen:** eine eigene Fragentabelle mit Verweis auf eine Block-ID. Sie bräuchte Abgleich bei jedem Speichern und Regeln für verwaiste Verweise. Sie kann offline nicht konsistent bleiben.
 

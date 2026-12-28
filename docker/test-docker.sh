@@ -48,7 +48,11 @@ save_day() {
   rev=$(api GET /api/days/2026-12-15 | sed -n 's/.*"revision":\([0-9]*\).*/\1/p')
   api PUT /api/days/2026-12-15 "{\"format\":4,\"baseRevision\":${rev:-0},\"doc\":[{\"id\":\"b1\",\"type\":\"paragraph\",\"props\":{},\"content\":[{\"type\":\"text\",\"text\":\"$1\",\"styles\":{}}],\"children\":[]}],\"meta\":{}}" >/dev/null
 }
-login() { rm -f "$JAR" && api POST /api/login '{"password":"beta-test-123"}' | grep -q '"ok":true'; }
+login() { rm -f "$JAR" && api POST /api/login "{\"password\":\"${1:-beta-test-123}\"}" | grep -q '"ok":true'; }
+type_password() { # password, command: types it twice at a terminal, as a user does after docker exec -it
+  (sleep 4; printf '%s\r' "$1"; sleep 2; printf '%s\r' "$1"; sleep 4) | script -qec "$2" /dev/null >"$WORK/passwort.txt" 2>&1
+  grep -q 'Passwort geändert' "$WORK/passwort.txt" && ! grep -q "$1" "$WORK/passwort.txt"
+}
 is() { [ "$1" = "$2" ]; }
 has() { echo "$1" | grep -q -- "$2"; }
 
@@ -63,7 +67,7 @@ CID=$(dc ps -q lernpilot)
 CODE=$(dc logs lernpilot 2>&1 | sed -n 's/.*Einrichtungscode für die erste Anmeldung: \([A-Z0-9-]*\).*/\1/p' | tail -1)
 check "Einrichtungscode im Protokoll ($CODE)" has "$CODE" '^[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}$'
 S=$(api GET /api/session)
-check 'Ersteinrichtung nur mit Code (setupAllowed false, setupWithCode true)' has "$S" '"setupAllowed":false,"setupWithCode":true'
+check 'Ersteinrichtung nur mit Code (setupWithCode true)' has "$S" '"setupWithCode":true'
 check 'Einrichtung ohne Code abgelehnt (403)' is "$(status_of POST /api/setup '{"password":"beta-test-123"}')" 403
 check 'Einrichtung mit falschem Code abgelehnt (403)' is "$(status_of POST /api/setup '{"password":"beta-test-123","code":"AAAA-AAAA-AAAA"}')" 403
 check 'Einrichtung mit Code' has "$(api POST /api/setup "{\"password\":\"beta-test-123\",\"code\":\"$CODE\"}")" '"ok":true'
@@ -128,6 +132,31 @@ case $NEWV in 0.7.0-beta.[12]) ;; *) # the update section exists from beta.3 on 
   check 'Kein Docker-Socket im Container' sh -c "! docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' $(dc ps -q lernpilot) | grep -q docker.sock && ! docker exec $(dc ps -q lernpilot) test -e /var/run/docker.sock"
   ;;
 esac
+if docker exec "$(dc ps -q lernpilot)" test -e scripts/passwort.ts; then # forgotten password (ADR 0018)
+  C=$(dc ps -q lernpilot)
+  COMPOSE="docker compose -p $P --project-directory $WORK -f $WORK/docker-compose.yml"
+  check 'Neues Passwort: docker exec -it im laufenden Container, Eingabe unsichtbar' type_password docker-neu-456 "docker exec -it $C node scripts/passwort.ts"
+  check 'Neues Passwort: bisherige Sitzung ungültig (401)' is "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$URL/api/status")" 401
+  check 'Neues Passwort: gilt ohne Neustart, das alte nicht mehr' sh -c "curl -s -X POST -H 'Origin: $URL' -H 'Content-Type: application/json' -d '{\"password\":\"beta-test-123\"}' $URL/api/login | grep -q falsch"
+  check 'Neues Passwort: Anmeldung' login docker-neu-456
+  check 'Neues Passwort: Eintrag da' is "$(day_text)" 'Docker-Testeintrag'
+  OUT=$(echo docker-root-789 | docker exec -i -u 0 "$C" node scripts/passwort.ts --stdin 2>&1)
+  check 'Neues Passwort: als root abgelehnt' has "$OUT" 'Bitte als Benutzer 1000 ausführen'
+  OUT=$(docker exec -i "$C" node scripts/passwort.ts docker-neu-789 2>&1)
+  check 'Neues Passwort: nicht als Angabe im Aufruf' has "$OUT" 'gehört nicht in den Aufruf'
+  dc stop >/dev/null 2>&1
+  check 'Gestoppter Container: docker exec geht nicht' sh -c "! docker exec $C true"
+  check 'Gestoppter Container: docker compose run' type_password docker-neu-789 "$COMPOSE run --rm --no-deps lernpilot node scripts/passwort.ts"
+  dc start >/dev/null 2>&1
+  wait_healthy
+  check 'Gestoppter Container: gilt nach dem Start' login docker-neu-789
+  dc stop >/dev/null 2>&1
+  check 'Gestoppter Container ohne Compose: docker run --volumes-from' type_password beta-test-123 "docker run --rm -it --volumes-from $C $NEW node scripts/passwort.ts"
+  dc start >/dev/null 2>&1
+  wait_healthy
+  check 'Gestoppter Container ohne Compose: gilt nach dem Start' login
+  check 'Gestoppter Container: Eintrag da' is "$(day_text)" 'Docker-Testeintrag'
+fi
 env_for "$OLD"
 check "Rückweg auf $OLD" dc up -d
 wait_healthy

@@ -290,6 +290,33 @@ html .bn-root[data-color-scheme] {
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-md);
 }
+/* "Umwandeln in": one line per type */
+.bn-root .lp-convertmenu {
+  white-space: nowrap;
+}
+/* an open block menu lies above the bar with the name of the app, which would cover its first entries on a phone */
+.bn-root:has(.bn-menu-dropdown) {
+  --bn-ui-base-z-index: 20;
+}
+@media (max-height: 27rem) {
+  /* a phone held sideways: the list scrolls. BlockNote allows it the full height and then moves it down a little. */
+  .bn-root .lp-convertmenu {
+    /* biome-ignore lint/complexity/noImportantStyles: the height is an inline style */
+    max-height: calc(100dvh - var(--space-4)) !important;
+  }
+}
+/* the toolbar at marked text is wider than a phone: it scrolls within the screen */
+.bn-root .bn-formatting-toolbar {
+  max-width: calc(100vw - var(--space-2));
+  overflow-x: auto;
+}
+@media (pointer: coarse) {
+  .bn-root .bn-menu-item.mantine-Menu-item {
+    height: auto;
+    min-height: 2.5rem;
+    font-size: var(--text-sm);
+  }
+}
 .lp-menuitem :is(.lp-menuitem__title, .lp-menuitem__hint) {
   display: block;
 }

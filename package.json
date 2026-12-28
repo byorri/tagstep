@@ -1,6 +1,6 @@
 {
   "name": "tagstep",
-  "version": "0.7.0-beta.8",
+  "version": "0.7.0-beta.9",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -17,6 +17,7 @@
     "e2e": "node e2e/run.mjs",
     "beispieldaten": "node e2e/seed.ts",
     "restore": "node scripts/restore.ts",
+    "passwort": "node scripts/passwort.ts",
     "rueckweg-0.3": "node scripts/rueckweg-0.3.ts",
     "rueckweg-0.4": "node scripts/rueckweg-0.4.ts",
     "rueckweg-0.5": "node scripts/rueckweg-0.5.ts",
@@ -47,6 +48,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@floating-ui/react": "^0.27.18",
     "@fontsource/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@lezer/highlight": "^1.2.5",

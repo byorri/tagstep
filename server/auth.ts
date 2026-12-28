@@ -4,6 +4,10 @@ import { getSetting, setSetting } from './db.ts';
 
 export const SESSION_COOKIE = 'lp_session';
 export const SESSION_DAYS = 180;
+export const MIN_PASSWORD_LENGTH = 8;
+
+/** Where a password was set: at the first setup, in the app with the old one, or on the host without it (ADR 0018). */
+export type PasswordOrigin = 'einrichtung' | 'app' | 'rechner';
 
 export function hashPassword(pw: string): string {
   const salt = randomBytes(16);
@@ -23,9 +27,19 @@ export function hasPassword(db: DatabaseSync): boolean {
   return !!getSetting(db, 'password');
 }
 
-export function setPassword(db: DatabaseSync, pw: string): void {
-  setSetting(db, 'password', hashPassword(pw));
+/**
+ * When and where the password was set stands behind the hash in the same value: older versions read only the first
+ * four parts, and a restore that keeps the password keeps this with it.
+ */
+export function setPassword(db: DatabaseSync, pw: string, origin: PasswordOrigin = 'einrichtung'): void {
+  setSetting(db, 'password', `${hashPassword(pw)}$${new Date().toISOString()}$${origin}`);
   db.prepare('DELETE FROM sessions').run(); // a new password signs out every device
+}
+
+/** null for a password set before this was recorded */
+export function passwordChange(db: DatabaseSync): { at: string; origin: PasswordOrigin } | null {
+  const [, , , , at, origin] = getSetting(db, 'password')?.split('$') ?? [];
+  return at && origin ? { at, origin: origin as PasswordOrigin } : null;
 }
 
 const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -62,6 +76,9 @@ export function checkSession(db: DatabaseSync, token: string | undefined): boole
 export function deleteSession(db: DatabaseSync, token: string | undefined): void {
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
+
+/** Who is counted against password guessing: an address, per password. A new password starts a new count. */
+export const guessKey = (address: string | undefined, stored: string | undefined) => `${address ?? ''} ${stored ?? ''}`;
 
 /** Simple in-memory brake: against password guessing, and for the bug report. */
 export class LoginLimiter {
