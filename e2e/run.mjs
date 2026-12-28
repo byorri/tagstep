@@ -1566,6 +1566,581 @@ await step(
   },
 );
 
+// ---------- "Umwandeln" (ADR 0021) ----------
+const T = (text, styles = {}) => ({ type: 'text', text, styles });
+const B = (id, type, content, props = {}, children = []) => ({
+  id,
+  type,
+  props,
+  content: typeof content === 'string' ? [T(content)] : content,
+  children,
+});
+const openDay = async (date, doc, p = page) => {
+  const status = await p.evaluate(
+    async ([d, blocks, format]) => {
+      const { revision } = await (await fetch('/api/days/' + d)).json();
+      const r = await fetch('/api/days/' + d, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format, baseRevision: revision ?? 0, doc: blocks }),
+      });
+      return r.status;
+    },
+    [date, doc, DOC_FORMAT],
+  );
+  assert(status === 200, 'Tag nicht angelegt: ' + status);
+  await p.goto(`${BASE}/#/tag/${date}`);
+  await p.reload(); // the same day opened again would keep the editor and its history
+  await editor(p).waitFor();
+  await p.evaluate(() => document.fonts.ready);
+};
+/** what the server has: "p paragraph Text", what is indented below it in brackets */
+const outline = async (date, p = page) => {
+  await p.waitForTimeout(400);
+  await waitSaved(p);
+  const line = (b) => {
+    const kind = b.type === 'callout' ? b.props.kind : b.type === 'heading' ? `h${b.props.level}` : b.type;
+    const words = Array.isArray(b.content)
+      ? ' ' + b.content.map((c) => (c.type === 'link' ? `<${c.content[0].text}>` : c.text)).join('')
+      : '';
+    return `${b.id.length < 4 ? b.id : 'neu'} ${kind}${words}${b.children?.length ? ` {${b.children.map(line).join('; ')}}` : ''}`;
+  };
+  return (await serverDay(date, p)).doc.map(line).join('\n');
+};
+const same = (actual, expected, where) =>
+  assert(actual === expected.join('\n'), `${where}: ${actual.replaceAll('\n', ' / ')}`);
+/** marks text from one block to another, by offsets into their text */
+const markFrom = async (from, a, to, b, p = page) => {
+  await p.evaluate(
+    ([id1, o1, id2, o2]) => {
+      const spot = (id, offset) => {
+        const walk = document.createTreeWalker(
+          document.querySelector(`[data-id="${id}"] .bn-inline-content`),
+          NodeFilter.SHOW_TEXT,
+        );
+        let left = offset;
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (left <= n.length) return [n, left];
+          left -= n.length;
+        }
+      };
+      document.querySelector('.bn-editor').focus();
+      getSelection().setBaseAndExtent(...spot(id1, o1), ...spot(id2, o2));
+    },
+    [from, a, to, b],
+  );
+  await p.waitForTimeout(200);
+};
+const cursorIn = (id, p = page) => p.locator(`[data-id="${id}"] .bn-inline-content`).first().click();
+const toolOf = (name, p = page) =>
+  p.getByRole('toolbar', { name: 'Einfügen' }).getByRole('button', { name, exact: true });
+const openBlockMenu = async (id) => {
+  const menu = page.getByRole('menuitem', { name: 'Frage dazu' });
+  for (let tries = 0; tries < 3 && !(await menu.isVisible()); tries++) {
+    await page.mouse.move(5, 5);
+    await page.locator(`[data-id="${id}"] [data-content-type]`).first().hover();
+    await page.waitForTimeout(250);
+    await page.locator('.bn-side-menu [draggable="true"]').click({ timeout: 2000 });
+    await menu.waitFor({ timeout: 1000 }).catch(() => {});
+  }
+};
+const convertInMenu = async (id, target) => {
+  await openBlockMenu(id);
+  await page.getByRole('menuitem', { name: /mwandeln in$/ }).hover();
+  await page.getByRole('menuitem', { name: target, exact: true }).click();
+};
+const question = () => page.getByRole('dialog', { name: /umwandeln\?$/ });
+const editorJson = () =>
+  // the document as the editor holds it, for "exactly as before"
+  page.evaluate(() => document.querySelector('.bn-editor').innerHTML.replace(/ (class|style)="[^"]*"/g, ''));
+
+await step('Umwandeln im Blockmenü: alle zehn Typen und zurück, Haken, Kennung und Eingerücktes bleiben', async () => {
+  const D = '2026-08-03';
+  await openDay(D, [
+    B('oa', 'paragraph', [T('Ein '), T('Commit', { bold: true }), T(' ist ein Stand')], {}, [
+      B('ok', 'paragraph', 'Notiz'),
+    ]),
+    B('oz', 'paragraph', 'Schluss'),
+  ]);
+  const kinds = {
+    Überschrift: 'h2',
+    Frage: 'frage',
+    Merksatz: 'merksatz',
+    Fehler: 'fehler',
+    Tipp: 'tipp',
+    Erklärung: 'erklaerung',
+    Aufzählung: 'bulletListItem',
+    'Nummerierte Liste': 'numberedListItem',
+    'Normaler Text': 'paragraph',
+  };
+  for (const [name, kind] of Object.entries(kinds)) {
+    await convertInMenu('oa', name);
+    const now = await outline(D);
+    same(now, [`oa ${kind} Ein Commit ist ein Stand {ok paragraph Notiz}`, 'oz paragraph Schluss'], name);
+  }
+  assert((await serverDay(D)).doc[0].content[1].styles.bold === true, 'Fett ging verloren');
+  await openBlockMenu('oa');
+  await page.getByRole('menuitem', { name: 'Umwandeln in' }).hover();
+  const items = page.locator('.lp-convertmenu [role="menuitem"]');
+  await items.nth(9).waitFor();
+  assert((await items.count()) === 10, `${await items.count()} Ziele`);
+  const ticked = await items.evaluateAll((all) => all.filter((e) => e.querySelector('svg[viewBox="0 0 10 7"]')).length);
+  assert(ticked === 1, `${ticked} Haken`);
+  await shot('40-umwandeln-blockmenue');
+  // with the keyboard: into the menu below and down to "Überschrift"
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await openBlockMenu('oz');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert((await outline(D)).endsWith('oz h2 Schluss'), 'Tastatur im Menü: ' + (await outline(D)));
+  // code asks first: it holds no bold text
+  await convertInMenu('oa', 'Codeblock');
+  assert((await question().innerText()).includes('Fett'), 'Fett wird nicht genannt');
+  await question().getByRole('button', { name: 'Umwandeln' }).click();
+  assert(
+    (await outline(D)).startsWith('oa codeBlock Ein Commit ist ein Stand {ok'),
+    'Codeblock: ' + (await outline(D)),
+  );
+  await convertInMenu('oa', 'Normaler Text');
+  assert((await outline(D)).startsWith('oa paragraph Ein Commit ist ein Stand {ok'), 'zurück: ' + (await outline(D)));
+});
+
+await step(
+  'Umwandeln über die Werkzeugleiste: Satz herausgelöst, Cursor, leere Zeile; einmal Strg+Z genügt',
+  async () => {
+    const D = '2026-08-04';
+    const text = 'Erster Satz. Zweiter Satz mit Link. Dritter.';
+    const start = [
+      B('wa', 'paragraph', [
+        T('Erster Satz. '),
+        T('Zweiter Satz', { bold: true }),
+        T(' mit '),
+        { type: 'link', href: 'https://example.org/a', content: [T('Link')] },
+        T('. Dritter.'),
+      ]),
+      B('wb', 'paragraph', ''),
+      B('wc', 'paragraph', 'Ein Absatz'),
+      B('wd', 'bulletListItem', 'Ein Punkt'),
+    ];
+    await openDay(D, start);
+    const before = await editorJson();
+    const at = text.indexOf('Zweiter');
+    await markFrom('wa', at, 'wa', text.indexOf(' Dritter'));
+    await toolOf('Merksatz').click();
+    const cutOut = [
+      'wa paragraph Erster Satz.',
+      'neu merksatz Zweiter Satz mit <Link>.',
+      'neu paragraph Dritter.',
+      'wb paragraph ',
+      'wc paragraph Ein Absatz',
+      'wd bulletListItem Ein Punkt',
+    ];
+    same(await outline(D), cutOut, 'Satz herausgelöst');
+    const doc = (await serverDay(D)).doc;
+    assert(doc[1].content[0].styles.bold && doc[1].content[2].href === 'https://example.org/a', 'Fett oder Link fehlt');
+    await shot('41-satz-als-merksatz');
+    const changed = await editorJson();
+    await page.keyboard.press('Control+z');
+    assert((await editorJson()) === before, 'einmal Strg+Z stellt nicht alles wieder her');
+    await page.keyboard.press('Control+y');
+    assert((await editorJson()) === changed, 'Strg+Y stellt die Umwandlung nicht wieder her');
+    // writing goes on behind the passage and replaces nothing
+    await cursorIn('wc');
+    await toolOf('Überschrift').click();
+    await page.keyboard.type(' mehr');
+    assert((await outline(D)).includes('wc h2 Ein Absatz mehr'), 'Cursor im Absatz: ' + (await outline(D)));
+    // an empty line becomes the block, in a list and for code a new one follows
+    await cursorIn('wb');
+    await toolOf('Tipp').click();
+    await page.keyboard.type('Neu');
+    await cursorIn('wd');
+    await toolOf('Fehler').click();
+    await page.keyboard.type('Darunter');
+    same(
+      await outline(D),
+      [
+        ...cutOut.slice(0, 3),
+        'wb tipp Neu',
+        'wc h2 Ein Absatz mehr',
+        'wd bulletListItem Ein Punkt',
+        'neu fehler Darunter',
+      ],
+      'leere Zeile und Liste',
+    );
+    await cursorIn('wa');
+    await toolOf('Code').click();
+    assert(
+      /^wa paragraph Erster Satz\.\nneu codeBlock/.test(await outline(D)),
+      'Code fügt nicht ein: ' + (await outline(D)),
+    );
+    // clicked twice by accident: it stays what it became
+    await cursorIn('wb');
+    await toolOf('Merksatz').dblclick();
+    assert((await outline(D)).includes('wb merksatz Neu'), 'Doppelklick: ' + (await outline(D)));
+  },
+);
+
+await step(
+  'Mehrere Blöcke umwandeln: gemischt mit Bild und Spalten, Zeilen zu einem Codeblock, Strg+Z und Strg+Y',
+  async () => {
+    const D = '2026-08-05';
+    await openDay(D, [
+      B('ma', 'paragraph', 'eins'),
+      B('mb', 'bulletListItem', 'zwei', {}, [B('mk', 'bulletListItem', 'zwei a')]),
+      { id: 'mi', type: 'image', props: { url: '/icon-192.png', previewWidth: 64 }, children: [] },
+      {
+        id: 'ms',
+        type: 'columnList',
+        props: {},
+        children: [
+          { id: 'm1', type: 'column', props: { width: 1 }, children: [B('ml', 'paragraph', 'links')] },
+          {
+            id: 'm2',
+            type: 'column',
+            props: { width: 1 },
+            children: [B('mr', 'codeBlock', 'p {}', { language: 'css' })],
+          },
+        ],
+      },
+      B('mc', 'heading', 'drei', { level: 3 }),
+      B('md', 'paragraph', 'bleibt'),
+    ]);
+    const before = await editorJson();
+    // to the very start of the next line: that line is not meant
+    await markFrom('ma', 1, 'md', 0);
+    await toolOf('Merksatz').click();
+    same(
+      await outline(D),
+      [
+        'ma merksatz eins',
+        'mb merksatz zwei {mk merksatz zwei a}',
+        'mi image',
+        'ms columnList {m1 column {ml merksatz links}; m2 column {mr codeBlock p {}}}',
+        'mc merksatz drei',
+        'md paragraph bleibt',
+      ],
+      'gemischt',
+    );
+    const changed = await editorJson();
+    await page.keyboard.press('Control+z');
+    assert((await editorJson()) === before, 'einmal Strg+Z stellt nicht alles wieder her');
+    await page.keyboard.press('Control+y');
+    assert((await editorJson()) === changed, 'Strg+Y stellt die Umwandlung nicht wieder her');
+    await page.keyboard.press('Control+z');
+    // the block menu says how many it means
+    await markFrom('ma', 0, 'mk', 3);
+    await openBlockMenu('mb');
+    await page.getByRole('menuitem', { name: '3 Blöcke umwandeln in' }).hover();
+    await page.getByRole('menuitem', { name: 'Codeblock', exact: true }).click();
+    const code = await outline(D);
+    assert(code.startsWith('ma codeBlock eins\nzwei\n  zwei a\nmi image'), 'Codeblock: ' + code);
+    await page.keyboard.press('Control+z');
+    assert((await editorJson()) === before, 'Strg+Z nach dem Zusammenfassen');
+    await outline(D);
+    const ids = [...JSON.stringify((await serverDay(D)).doc).matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
+    assert(new Set(ids).size === ids.length, 'doppelte Kennungen');
+  },
+);
+
+await step(
+  'Umwandeln fragt, bevor etwas entfällt: Termin, Status, Bezug; Rücktaste, „- “ und Entf; Quelle wird Text',
+  async () => {
+    const D = '2026-08-06';
+    const frage = { kind: 'frage', status: 'geklaert', wiedervorlage: '2027-03-01', about: 'fa' };
+    await openDay(D, [
+      B('fa', 'paragraph', 'Git merkt sich Stände'),
+      B('fb', 'paragraph', 'dazwischen'),
+      B('fq', 'callout', 'Warum?', frage, [B('fk', 'paragraph', 'Weil')]),
+      B('fe', 'callout', 'So geht es', { kind: 'erklaerung', source: 'Video 3.4' }),
+      B('fz', 'paragraph', 'Ende'),
+    ]);
+    const before = await outline(D);
+    await convertInMenu('fq', 'Normaler Text');
+    const said = await question().innerText();
+    for (const word of ['01.03.2027', '„geklärt“', '„Git merkt sich Stände“'])
+      assert(said.includes(word), `${word} fehlt in der Frage: ${said}`);
+    await shot('42-umwandeln-rueckfrage');
+    await page.evaluate(AXE);
+    const axe = await page.evaluate(async () => {
+      const r = await window.axe.run('dialog[open]', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+      return r.violations.map((v) => v.id);
+    });
+    assert(!axe.length, 'axe: ' + axe.join(', '));
+    await question().getByRole('button', { name: 'Abbrechen' }).click();
+    assert((await outline(D)) === before, 'Abbrechen hat etwas geändert');
+    // BlockNote's own ways into another type ask as well
+    await cursorIn('fq');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    await question().waitFor();
+    await page.keyboard.press('Escape');
+    assert((await outline(D)) === before, 'Rücktaste hat ohne Zustimmung etwas geändert');
+    await page.keyboard.type('- ');
+    await question().waitFor();
+    await question().getByRole('button', { name: 'Umwandeln' }).click();
+    assert((await outline(D)).includes('fq bulletListItem Warum? {fk paragraph Weil}'), '„- “: ' + (await outline(D)));
+    // a source is kept as text, so there is nothing to ask
+    await cursorIn('fk');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Delete');
+    assert(!(await question().isVisible()), 'Rückfrage, obwohl nichts entfällt');
+    assert((await outline(D)).includes('fe paragraph So geht es (Quelle: Video 3.4)'), 'Entf: ' + (await outline(D)));
+    await page.keyboard.press('Control+z');
+    await cursorIn('fe');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    assert(
+      (await outline(D)).includes('fe paragraph So geht es (Quelle: Video 3.4)'),
+      'Rücktaste: ' + (await outline(D)),
+    );
+    await page.keyboard.press('Control+z');
+    // as another marker the source stays in its field, in sight
+    await convertInMenu('fe', 'Merksatz');
+    assert((await outline(D)).includes('fe merksatz So geht es'), 'Merksatz: ' + (await outline(D)));
+    assert(
+      (await page.locator('[data-id="fe"] input[name="quelle"]').inputValue()) === 'Video 3.4',
+      'Quelle nicht sichtbar',
+    );
+    // a question made by mistake: back to text without a question asked
+    await cursorIn('fz');
+    await toolOf('Frage').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    assert(!(await question().isVisible()), 'Rückfrage beim Versehen');
+    assert((await outline(D)).endsWith('fz paragraph Ende'), 'Versehen: ' + (await outline(D)));
+  },
+);
+
+await step(
+  'Schwebende Leiste: verdeckt die Werkzeugleiste nicht, kennt alle zehn Typen, die Auswahl bleibt',
+  async () => {
+    const D = '2026-08-07';
+    const rows = Array.from({ length: 40 }, (_, i) => B(`s${i}`, 'paragraph', `Zeile ${i} mit etwas Text`));
+    await openDay(D, rows);
+    const floating = page.locator('.bn-formatting-toolbar');
+    const gap = async () => {
+      await floating.waitFor();
+      await page.waitForTimeout(350);
+      const bar = await page.locator('.lp-toolbar').boundingBox();
+      const box = await floating.boundingBox();
+      return Math.round(box.y - bar.y - bar.height);
+    };
+    for (const [w, h] of [
+      [1440, 900],
+      [960, 700],
+      [700, 700],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => scrollTo(0, 0));
+      await markFrom('s0', 0, 's0', 7);
+      assert((await gap()) >= 0, `${w} px, erste Zeile: ${await gap()} px`);
+      // every tool can be clicked, not only seen
+      await toolOf('Merksatz').click({ trial: true, timeout: 2000 });
+      if (w === 1440) await shot('43-schwebende-leiste');
+      // scrolled: the toolbar stands at the top, the marked line right below it
+      await page.locator('.bn-block-outer[data-id="s20"]').evaluate((e) => {
+        const bar = document.querySelector('.lp-toolbar').offsetHeight;
+        scrollTo(0, e.getBoundingClientRect().top + scrollY - bar - 60);
+      });
+      await markFrom('s20', 0, 's20', 8);
+      assert((await gap()) >= 0, `${w} px, gescrollt: ${await gap()} px`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await markFrom('s2', 0, 's3', 8);
+    const select = (name) => floating.getByRole('button', { name, exact: true });
+    await select('Normaler Text').click();
+    const types = page.locator('.bn-menu-item[role="menuitem"]');
+    await types.nth(9).waitFor();
+    assert((await types.count()) === 10, `${await types.count()} Typen in der schwebenden Leiste`);
+    await page.getByRole('menuitem', { name: 'Tipp', exact: true }).click();
+    await select('Tipp').waitFor();
+    assert((await page.evaluate(() => String(getSelection()))).includes('Zeile 3'), 'Auswahl verloren');
+    await select('Tipp').click();
+    await page.getByRole('menuitem', { name: 'Aufzählung', exact: true }).click();
+    await select('Aufzählung').waitFor();
+    const lines = (await outline(D)).split('\n');
+    assert(
+      lines[2].startsWith('s2 bulletListItem') &&
+        lines[3].startsWith('s3 bulletListItem') &&
+        lines[4].startsWith('s4 paragraph'),
+      lines.slice(1, 5).join(' / '),
+    );
+  },
+);
+
+await step('Umwandeln per Tastenkürzel, mit den Tastencodes einer deutschen Tastatur', async () => {
+  const D = '2026-08-10';
+  await openDay(D, [
+    B('ta', 'paragraph', 'eins'),
+    B('tb', 'paragraph', 'zwei'),
+    B('tc', 'codeBlock', 'x', { language: 'css' }),
+  ]);
+  const cdp = await ctx.newCDPSession(page);
+  // Strg+Umschalt+1 … 9 on a German keyboard: the browser reports the sign above the digit, and the digit's key code
+  const press = async (digit, sign) => {
+    const key = { key: sign, code: `Digit${digit}`, windowsVirtualKeyCode: 48 + digit, modifiers: 2 | 8 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  };
+  await markFrom('ta', 0, 'tb', 4);
+  const signs = ['!', '"', '§', '$', '%', '&', '/', '(', ')'];
+  const kinds =
+    'frage merksatz fehler tipp erklaerung toggleListItem numberedListItem bulletListItem checkListItem'.split(' ');
+  for (const [i, kind] of kinds.entries()) {
+    await press(i + 1, signs[i]);
+    same(await outline(D), [`ta ${kind} eins`, `tb ${kind} zwei`, 'tc codeBlock x'], `Strg+Umschalt+${i + 1}`);
+  }
+  // the cursor stays where it was, and code is left alone
+  await cursorIn('tb');
+  await page.keyboard.press('Home');
+  await press(2, '"');
+  await page.keyboard.type('X');
+  await cursorIn('tc');
+  await press(2, '"');
+  same(await outline(D), ['ta checkListItem eins', 'tb merksatz Xzwei', 'tc codeBlock x'], 'Cursor und Code');
+  await cdp.detach();
+});
+
+await step(
+  'Nach dem Umwandeln stimmen Gliederung, Markiert, Themen, Fragen, Wiederholen, Suche, Export und Versionen',
+  async () => {
+    const D = '2026-08-11';
+    await openDay(D, [
+      B('ua', 'paragraph', 'Rebase #umwandelthema'),
+      B('ub', 'paragraph', 'Was macht zwirbelwort?', {}, [B('uk', 'paragraph', 'Es zwirbelt.')]),
+    ]);
+    const rail = page.locator('.lp-rail');
+    const api = (path) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+    const card = async () => (await api(`/api/review?art=beides&von=${D}&bis=${D}`)).find((c) => c.id === 'ub');
+    await cursorIn('ua');
+    await toolOf('Überschrift').click();
+    await cursorIn('ub');
+    await toolOf('Frage').click();
+    await outline(D);
+    await rail.getByRole('button', { name: 'Rebase' }).first().waitFor();
+    await rail.locator('.lp-railmark', { hasText: 'zwirbelwort' }).waitFor();
+    const questions = async () =>
+      (await api('/api/markers?kind=frage&status=offen')).items.filter((i) => i.id === 'ub').length;
+    assert((await questions()) === 1, 'Frage fehlt in „Fragen und Merksätze“');
+    assert((await card())?.answer.length === 1, 'keine Lernkarte');
+    await page.evaluate(async () => {
+      await fetch('/api/review/ub', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: 'gewusst' }),
+      });
+    });
+    // as text it is in no list, and no entry is left behind
+    await convertInMenu('ub', 'Normaler Text');
+    await outline(D);
+    assert((await questions()) === 0 && !(await card()), 'die Frage steht noch in einer Liste');
+    assert((await rail.locator('.lp-railmark', { hasText: 'zwirbelwort' }).count()) === 0, '„Markiert“ zeigt sie noch');
+    const hits = await api('/api/search?q=zwirbelwort');
+    assert(JSON.stringify(hits).split('"ub"').length - 1 <= 2 && JSON.stringify(hits).includes('zwirbelwort'), 'Suche');
+    // another card is rated meanwhile: the rating of this one waits
+    await cursorIn('uk');
+    await toolOf('Merksatz').click();
+    await outline(D);
+    await page.evaluate(async () => {
+      await fetch('/api/review/uk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: 'nicht' }),
+      });
+    });
+    await convertInMenu('ub', 'Merksatz');
+    await outline(D);
+    assert((await card())?.rating === 'gewusst', 'Bewertung verloren: ' + JSON.stringify(await card()));
+    await page.reload();
+    await editor().waitFor();
+    same(
+      await outline(D),
+      ['ua h2 Rebase #umwandelthema', 'ub merksatz Was macht zwirbelwort? {uk merksatz Es zwirbelt.}'],
+      'nach dem Neuladen',
+    );
+    const versions = await api(`/api/days/${D}/revisions`);
+    assert(versions.length >= 1, 'keine Version von vorher');
+  },
+);
+
+await step('Umwandeln auf dem Handy (390 px, Touch): Werkzeugleiste, Blockmenü und Rückfrage passen', async () => {
+  const b = await chromium.launch(browserOpts);
+  try {
+    const m = await b.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      storageState: await ctx.storageState(),
+    });
+    const p = await m.newPage();
+    const D = '2026-08-12';
+    await p.goto(BASE);
+    await openDay(
+      D,
+      [
+        B('ha', 'paragraph', 'Erster Satz. Zweiter Satz.'),
+        B('hb', 'callout', 'Warum?', { kind: 'frage', wiedervorlage: '2027-03-01' }),
+      ],
+      p,
+    );
+    await markFrom('ha', 13, 'ha', 26, p);
+    await toolOf('Merksatz', p).tap();
+    same(await outline(D, p), ['ha paragraph Erster Satz.', 'neu merksatz Zweiter Satz.', 'hb frage Warum?'], 'Satz');
+    const targets = p.locator('.lp-convertmenu [role="menuitem"]');
+    const openTargets = async () => {
+      await p.locator('[data-id="hb"] .bn-inline-content').tap();
+      await p.locator('.bn-side-menu [draggable="true"]').tap();
+      await p.getByRole('menuitem', { name: 'Umwandeln in' }).tap();
+      await targets.nth(9).waitFor();
+      await p.waitForTimeout(350);
+    };
+    // small, large, held sideways: every type can be reached, under nothing else and with its whole name
+    let height = 0;
+    for (const [w, h] of [
+      [320, 568],
+      [844, 390],
+      [390, 844],
+    ]) {
+      await p.setViewportSize({ width: w, height: h });
+      await openTargets();
+      const out = await targets.evaluateAll((all) =>
+        all
+          .filter((e) => {
+            e.scrollIntoView({ block: 'nearest' });
+            const r = e.getBoundingClientRect();
+            const name = e.querySelector('[data-menu-item-label]');
+            const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !e.contains(top) || r.left < 0 || r.right > innerWidth || name.scrollWidth > name.clientWidth;
+          })
+          .map((e) => e.textContent),
+      );
+      assert(!out.length, `${w} x ${h}, nicht erreichbar: ${out.join(', ')}`);
+      height = (await targets.first().boundingBox()).height;
+      if (w === 390) break;
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('Escape');
+      await targets.first().waitFor({ state: 'hidden' });
+    }
+    await shot('44-umwandeln-handy', p);
+    await targets.first().tap();
+    const ask = p.getByRole('dialog', { name: /umwandeln\?$/ });
+    await ask.waitFor();
+    await shot('45-umwandeln-handy-rueckfrage', p);
+    assert((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'waagerechtes Scrollen');
+    await ask.getByRole('button', { name: 'Umwandeln' }).tap();
+    assert((await outline(D, p)).endsWith('hb paragraph Warum?'), await outline(D, p));
+    return `Einträge ${Math.round(height)} px hoch`;
+  } finally {
+    await b.close();
+  }
+});
+
 await step('Abgelehntes Bild in einem leeren Absatz: was darunter eingerückt steht, bleibt', async () => {
   const D = '2026-12-10';
   const P = (id, text, children = []) => ({

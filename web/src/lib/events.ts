@@ -1,3 +1,5 @@
+import type { ConvertRequest } from '../editor/convert.ts';
+
 // App-wide signals, sent as window events so that unrelated parts (sidebar, week view, login) can react.
 
 /** A day was saved: lists of days and weeks reload their summaries. */
@@ -12,3 +14,8 @@ export const notifyUnauthorized = () => window.dispatchEvent(new Event(UNAUTHORI
 export const PLAYGROUND_EVENT = 'lp-playground';
 export const openPlayground = (blockId: string) =>
   window.dispatchEvent(new CustomEvent<string>(PLAYGROUND_EVENT, { detail: blockId }));
+
+/** "Umwandeln" would lose something: DayEditor names it and asks before anything changes. */
+export const CONVERT_ASK_EVENT = 'lp-convert-ask';
+export const askConvert = (request: ConvertRequest) =>
+  window.dispatchEvent(new CustomEvent<ConvertRequest>(CONVERT_ASK_EVENT, { detail: request }));

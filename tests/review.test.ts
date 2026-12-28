@@ -56,4 +56,42 @@ describe('Wiederholen mit Karteikarten', () => {
     const day = (await app.inject({ method: 'GET', url: '/api/days/2026-12-14', headers: h })).json();
     expect(day.revision).toBe(1);
   });
+
+  it('behält die Bewertung einer Karte, die eine Zeit lang Text war, und verwirft die einer gelöschten', async () => {
+    const { app, h, db } = await makeApp();
+    let revision = 0;
+    const put = async (doc: unknown[]) => {
+      const res = await app.inject({
+        method: 'PUT',
+        url: '/api/days/2026-12-14',
+        headers: h,
+        payload: { format: DOC_FORMAT, baseRevision: revision, doc },
+      });
+      expect(res.statusCode).toBe(200);
+      revision = res.json().revision;
+    };
+    const rate = async (id: string) =>
+      (await app.inject({ method: 'POST', url: `/api/review/${id}`, headers: h, payload: { rating: 'gewusst' } }))
+        .statusCode;
+    const cards = async () =>
+      (await app.inject({ method: 'GET', url: '/api/review?art=beides', headers: h }))
+        .json()
+        .map((c: { id: string; rating: string | null }) => [c.id, c.rating]);
+    const other = callout('m2', 'merksatz', 'Zwei.');
+
+    await put([callout('m1', 'merksatz', 'Eins.'), other, callout('m3', 'merksatz', 'Drei.')]);
+    for (const id of ['m1', 'm2', 'm3']) expect(await rate(id)).toBe(200);
+    await put([para('m1', 'Eins.'), other]);
+    expect(await cards()).toEqual([['m2', 'gewusst']]);
+    expect(await rate('m1')).toBe(404);
+    // the next rating clears away what belongs to no block any more
+    expect(await rate('m2')).toBe(200);
+    const kept = db.prepare("SELECT value FROM settings WHERE key = 'review_ratings'").get() as { value: string };
+    expect(Object.keys(JSON.parse(kept.value)).sort()).toEqual(['m1', 'm2']);
+    await put([callout('m1', 'merksatz', 'Eins.'), other]);
+    expect(await cards()).toEqual([
+      ['m1', 'gewusst'],
+      ['m2', 'gewusst'],
+    ]);
+  });
 });

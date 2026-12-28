@@ -74,12 +74,9 @@ export function reviewCards(
 /** Stores a rating for a marked block; false when no such block exists. */
 export function rateCard(db: DatabaseSync, id: string, rating: Rating): boolean {
   if (!db.prepare("SELECT 1 FROM blocks WHERE id = ? AND kind IN ('frage', 'merksatz')").get(id)) return false;
-  // ratings of cards that no longer exist are dropped on the way, so the setting does not grow forever
-  const live = new Set(
-    (db.prepare("SELECT id FROM blocks WHERE kind IN ('frage', 'merksatz')").all() as { id: string }[]).map(
-      (r) => r.id,
-    ),
-  );
+  // ratings of blocks that no longer exist are dropped on the way, so the setting does not grow forever. A card that
+  // was converted into text keeps its rating: it counts again once the block is a card again (ADR 0021)
+  const live = new Set((db.prepare('SELECT id FROM blocks').all() as { id: string }[]).map((r) => r.id));
   const all = Object.fromEntries(Object.entries(stored(db)).filter(([k]) => live.has(k)));
   all[id] = { rating, at: new Date().toISOString() };
   setSetting(db, RATINGS_KEY, JSON.stringify(all));

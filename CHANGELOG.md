@@ -13,8 +13,24 @@ Neu:
   ob es am Rechner zurückgesetzt wurde.
 - **Autostart in den Einstellungen:** In der Windows-App schaltest du unter *Einstellungen → Windows-App* ein und aus, ob Tagstep beim
   Anmelden an Windows startet. Dort steht der tatsächliche Stand, auch wenn der Autostart in Windows selbst ausgeschaltet ist.
+- **Umwandeln:** Schreib im Unterricht einfach mit und ordne später. Ein markierter Satz, ein Absatz oder mehrere Blöcke werden zu Text,
+  Überschrift, Frage, Merksatz, Fehler, Tipp, Erklärung, Aufzählung, nummerierter Liste oder Codeblock: über die Werkzeugleiste, die Leiste
+  am markierten Text, das Blockmenü am Griff ⋮⋮ oder Strg + Umschalt + 1 bis 5. Inhalt und Formatierung bleiben erhalten. Würde etwas
+  entfallen, etwa der Termin einer Frage, fragt Tagstep vorher. Strg + Z nimmt jede Umwandlung in einem Schritt zurück.
+
+Geändert:
+- **Markierter Text in der Werkzeugleiste:** *Merksatz* und die anderen Markierungen wandeln genau das Markierte um, bisher immer den ganzen
+  Absatz. *Überschrift* und *Code* wandeln markierten Text um, statt einen leeren Block darunter einzufügen, *Überschrift* auch den Absatz
+  mit dem Cursor.
+- **Bewertungen beim Wiederholen** bleiben erhalten, wenn eine Karte zu Text und später wieder zur Karte wird.
 
 Behoben:
+- **Verdeckte Werkzeugleiste:** Wer Text in der ersten Zeile markierte, kam nicht mehr an *Frage*, *Merksatz* und die anderen Markierungen,
+  weil die Leiste am markierten Text darüber lag. Sie steht jetzt darunter.
+- **Quelle ging verloren:** Wurde eine Erklärung wieder zu Text, verschwand die eingetragene Quelle ohne Hinweis. Jetzt steht sie am Ende
+  des Textes.
+- **Blockmenü auf dem Handy:** Die ersten Einträge langer Untermenüs lagen unter der Kopfzeile, und die Leiste am markierten Text ragte aus
+  dem Bild.
 - **Links in der Windows-App:** Links zu anderen Seiten öffnen sich jetzt in dem Browser, der in Windows als Standard festgelegt ist, statt
   immer in Edge.
 - **Wartezeit nach Fehlversuchen:** Sie gilt nur noch für das Passwort, das falsch eingegeben wurde. Ein neues gilt sofort.

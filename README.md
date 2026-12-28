@@ -30,6 +30,8 @@ Bis Version 0.7.0-beta.3 hieß die App LernPilot. Einige technische Namen erinne
 - **Mitschreiben:** Text, Listen, Tabellen, Spalten, Screenshots mit Strg+V, Code aus VS Code mit Sprache und Hervorhebung.
 - **Bilder erklären:** Pfeile, Rahmen und Beschriftungen direkt im Screenshot, das Original bleibt unverändert.
 - **Markieren:** Fragen (offen oder geklärt), Merksätze, Tipps, Fehler und Erklärungen mit Quelle. Themen mit `#name`.
+- **Später ordnen:** Ein Satz, ein Absatz oder mehrere Blöcke werden nachträglich zu Frage, Merksatz, Überschrift, Liste oder
+  Codeblock.
 - **Ausprobieren:** HTML, CSS und JavaScript aus der Mitschrift in einer Live-Vorschau oder in der Spielwiese mit Editor
   und Konsole, abgeschottet von den eigenen Daten.
 - **Wiederfinden:** Suche mit Strg+K über Text, Code und Bildbeschreibungen, auch nach Wortteilen.

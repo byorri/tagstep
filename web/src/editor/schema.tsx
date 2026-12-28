@@ -74,7 +74,8 @@ export const createCallout = createReactBlockSpec(
       const kind = props.block.props.kind as CalloutKind;
       const isQuestion = kind === 'frage';
       const done = props.block.props.status === 'geklaert';
-      const hasSource = kind === 'erklaerung' || kind === 'korrektur';
+      // a source stays in sight, also when the explanation became a key sentence
+      const hasSource = kind === 'erklaerung' || kind === 'korrektur' || !!props.block.props.source;
       return (
         <div className={`lp-callout${done ? ' is-done' : ''}`} data-kind={kind}>
           <div className="lp-callout__head" contentEditable={false}>
@@ -239,17 +240,11 @@ export function addAnswer(editor: LpEditor, id: string) {
   editor.focus();
 }
 
-/** Turn the current block into a marker, or insert one below if the current block has content of another kind. */
+/** A new marker below the current block; a paragraph or marker is converted instead (convertForTool). */
 export function insertMarker(editor: LpEditor, kind: CalloutKind) {
   const cur = editor.getTextCursorPosition().block;
-  if (cur.type === 'paragraph' || cur.type === 'callout') {
-    const already = cur.type === 'callout' && cur.props.kind === kind;
-    if (!already) editor.updateBlock(cur, { type: 'callout', props: markerProps(kind) });
-    editor.setTextCursorPosition(cur, 'end');
-  } else {
-    const [b] = editor.insertBlocks([{ type: 'callout', props: markerProps(kind) }], cur, 'after');
-    editor.setTextCursorPosition(b, 'end');
-  }
+  const [b] = editor.insertBlocks([{ type: 'callout', props: markerProps(kind) }], cur, 'after');
+  editor.setTextCursorPosition(b, 'end');
   editor.focus();
 }
 

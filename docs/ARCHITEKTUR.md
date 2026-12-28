@@ -205,5 +205,6 @@ Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-up
 | [0018](adr/0018-passwort-zuruecksetzen.md) | Vergessenes Passwort am Rechner ersetzen |
 | [0019](adr/0019-autostart-einstellung.md) | Autostart der Windows-App in den Einstellungen |
 | [0020](adr/0020-links-im-standardbrowser.md) | Links aus der Windows-App im Standardbrowser |
+| [0021](adr/0021-umwandeln.md) | Text und Blöcke umwandeln, Rückfrage vor Verlusten |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.
