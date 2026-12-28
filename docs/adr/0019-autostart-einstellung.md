@@ -1,6 +1,6 @@
 # ADR 0019: Autostart der Windows-App in den Einstellungen
 
-Stand 27.12.2026, für 0.7.0-beta.9.
+Stand 27.12.2026, für 0.7.0-beta.10.
 
 ## Problem
 Ob Tagstep beim Anmelden an Windows startet, fragt bisher nur das Setup. Wer es später ändern will, muss das Setup noch einmal ausführen

@@ -122,7 +122,8 @@ static class Starter
     internal static void OpenWindow(int port)
     {
         string url = "http://localhost:" + port + "/";
-        // while no password is set, the server's page with the setup code (server/setupCode.ts); it goes on to the address above
+        // the server's page with a code (server/setupCode.ts), which goes on to the address above: while no password is set,
+        // or while too many wrong ones block signing in
         string setup = Path.Combine(DataHome, "einrichtung.html");
         if (File.Exists(setup)) url = new Uri(setup).AbsoluteUri;
         string edge = FindEdge();

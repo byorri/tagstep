@@ -72,7 +72,7 @@ verlangsamen, das ist hingenommen.
 | Nr. | Stelle | Einschätzung |
 | --- | --- | --- |
 | 17 | `server/routes/files.ts:17`, `GET /files/:name` | Beabsichtigt. Eine Tagesansicht lädt viele Bilder auf einmal, eine Begrenzung würde die Anzeige stören. |
-| 18 | `server/routes/session.ts:75`, `POST /api/login` | Fehlalarm. Die Bremse gibt es (`LoginLimiter`), CodeQL erkennt sie nicht. Gemessen: zehnmal 401, danach 429. Test: `tests/api.test.ts`, „meldet mit Passwort an und bremst Rateversuche“ |
+| 18 | `server/routes/session.ts:75`, `POST /api/login` | Fehlalarm. Die Bremse gibt es (`LoginLimiter`), CodeQL erkennt sie nicht. Gemessen: zehnmal 401, danach 429. Test: `tests/api.test.ts`, „meldet mit Passwort an und bremst Rateversuche“. **Überholt:** Gemessen war nur mit einer Adresse, siehe 38. |
 | 20 | `server/routes/updates.ts:40`, `connect/cancel` | Beabsichtigt. Bricht die eigene GitHub-Anmeldung ab. |
 | 21 | `server/routes/updates.ts:41`, `disconnect` | Beabsichtigt. Trennt die eigene GitHub-Verbindung, ein zweiter Aufruf ändert nichts mehr. |
 | 22 | `server/routes/updates.ts:42`, `dismiss` | Beabsichtigt. Blendet eine Meldung aus. |
@@ -131,6 +131,47 @@ Keine der Dateien ist in einem Paket enthalten. Für alle vier geprüft:
 | Nr. | Regel und Stelle | Einschätzung |
 | --- | --- | --- |
 | 30 | `js/incomplete-multi-character-sanitization`, `tests/about.test.ts:19` | Entfernt die Auszeichnung aus selbst erzeugtem HTML, um den sichtbaren Text eines Links zu vergleichen. Das Ergebnis wird nie angezeigt. |
-| 31 | `js/regex-injection`, `e2e/layout.mjs:22` | Das Suchmuster gibt an, wer das Skript auf dem eigenen Rechner startet. Läuft nicht in der CI. Seit 0.7.0-beta.8 noch einmal gemeldet, als 37, weil sich die Datei geändert hatte. In 0.7.0-beta.9 behoben: einfacher Textvergleich statt Suchmuster. |
+| 31 | `js/regex-injection`, `e2e/layout.mjs:22` | Das Suchmuster gibt an, wer das Skript auf dem eigenen Rechner startet. Läuft nicht in der CI. Seit 0.7.0-beta.8 noch einmal gemeldet, als 37, weil sich die Datei geändert hatte. In 0.7.0-beta.10 behoben: einfacher Textvergleich statt Suchmuster. |
 | 32 | `js/unvalidated-dynamic-method-call`, `tools/package/sandbox/fenster.mjs:37` | Läuft nur in der Windows-Sandbox ohne Netzwerk, die Paketordner sind dort schreibgeschützt. Die Nummer kommt vom eigenen Testbrowser und wird in einer `Map` nachgeschlagen. Darin stehen nur eigene Funktionen, eine unbekannte Nummer bewirkt nichts. |
 | 33 | `js/unvalidated-dynamic-method-call`, `e2e/run.mjs:2882` | Dieselbe Funktion wie 32, im Browsertest. Läuft in der CI mit dem dort gestarteten Browser. |
+
+## 0.7.0-beta.10, 28.12.2026: 38 und 39
+
+Beide Meldungen erschienen nach dem Merge auf `main`, weil sich `server/routes/session.ts` geändert hatte. Es sind dieselben Stellen wie 18
+und 28: `js/missing-rate-limiting` bei der Anmeldung und beim Ändern des Passworts. 18 und 28 waren als Fehlalarm geschlossen, weil es
+eine Bremse gibt, die CodeQL nicht erkennt. Bei der erneuten Durchsicht haben wir den Geltungsbereich dieser Bremse und die Serverlast
+gemessen, statt die alte Begründung zu übernehmen. **Sie war falsch:** Die Bremse zählte je Absenderadresse und ließ sich mit wechselnden
+Adressen umgehen. Die Veröffentlichung von 0.7.0-beta.9 wurde deshalb angehalten.
+
+| Nr. | Stelle | Befund | Ergebnis |
+| --- | --- | --- | --- |
+| 38 | `POST /api/login` | **Echte Schwachstelle.** Ohne Anmeldung erreichbar. Ein Programm auf demselben PC, auch aus einem anderen Konto, sendet aus 127.0.0.0/8 und hatte je Adresse zehn neue Versuche. Gemessen unter Linux: 300 Versuche von 30 Adressen in 12 Sekunden, keiner abgewiesen; unter Windows 100 in 4 Sekunden. Umgekehrt sperrten zehn Versuche alle Geräte hinter derselben Adresse aus. | Behoben, [ADR 0022](adr/0022-passwort-raten.md) |
+| 39 | `POST /api/password` | **Dieselbe Ursache, geringeres Risiko.** Nur mit gültiger Sitzung erreichbar (gemessen: sonst 401). Wer eine offene Sitzung hat, liest und ändert die Einträge ohnehin, konnte so aber zusätzlich das Passwort erraten und den Besitzer aussperren. `/api/restore/apply` und `/api/restore/undo` fragten das Passwort mit derselben Bremse ab, sie sind nicht gemeldet. | Behoben, dieselbe Korrektur für alle vier Stellen |
+
+**Geltungsbereich nach der Korrektur** (gemessen an einer Testinstanz, unter Linux):
+
+| Wer rät | Ergebnis |
+| --- | --- |
+| Eine Adresse, 15 Versuche | 10 × 401, 5 × 429 |
+| Je 10 Versuche von 30 weiteren Adressen, danach | 300 × 429 |
+| 100 gleichzeitige Verbindungen von 100 Adressen | 10 × 401, 90 × 429 |
+| Bekanntes Gerät während eines Angriffs | meldet sich an, ändert das Passwort, stellt wieder her |
+| Eine Sitzung, Anmelden, Ändern und Wiederherstellen gemischt | zusammen zehn Versuche |
+
+**Serverlast:** Jeder geprüfte Versuch rechnet rund 45 ms im einzigen Hauptthread. Während der Last hat jemand ohne Pause einen Tag geöffnet.
+Mittlere Dauer in Millisekunden:
+
+| Last ohne Pause | vorher | jetzt |
+| --- | --- | --- |
+| keine | 2 | 2 |
+| Anmelden, 50 Verbindungen, eine Adresse | 7 | 9 |
+| Anmelden, 200 Verbindungen, eine Adresse | 22 | 23 |
+| Anmelden, 10 Verbindungen, wechselnde Adressen | 342 | 2 |
+| Anmelden, 50 Verbindungen, wechselnde Adressen | 1735 | 7 |
+| Anfragen mit 4 MB, 5 Verbindungen | 36 | 32 |
+
+**Was bleibt:** Unbekannte Geräte haben zusammen höchstens 960 Versuche am Tag. Auch eine Ablehnung kostet etwas Zeit, und gegen eine
+Überlastung der Leitung oder des Rechners schützt Tagstep nicht. Beides steht mit den weiteren Grenzen in ADR 0022.
+
+Tests: `tests/password-guard.test.ts`. Ohne die Korrektur schlagen 16 der 19 fehl. CodeQL kennt nur Bibliotheken zur Begrenzung und meldet
+beide Stellen weiter. Geschlossen werden sie erst mit der Korrektur auf `main`, einzeln und mit Verweis auf diesen Abschnitt.

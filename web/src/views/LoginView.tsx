@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { APP_NAME } from '../../../shared/product.ts';
-import { api } from '../api.ts';
+import { ApiError, api } from '../api.ts';
 import { ByorriLink } from '../components/ByorriLink.tsx';
 import { PasswordHelp } from './PasswordHelp.tsx';
 
 type Session = { setupNeeded: boolean; deployment?: string; resetWindow?: boolean };
 
-// The Windows app comes here with the setup code behind the #, so that nobody has to type it (server/setupCode.ts).
+// The Windows app comes here with the code from the data folder behind the #, so that nobody has to type it: for the
+// first password, or to get in while too many wrong ones block signing in (server/setupCode.ts, ADR 0022).
 const codeFromApp = () => /^#einrichtung=([A-Z0-9-]+)$/.exec(location.hash)?.[1] ?? '';
 
 export function LoginView({ session, onDone }: { session: Session; onDone: () => void }) {
   const setup = session.setupNeeded;
   const [code, setCode] = useState(codeFromApp);
   const [typed, setTyped] = useState(!code);
-  const askCode = setup && typed;
+  const [blocked, setBlocked] = useState(false);
+  const askCode = typed && (setup || blocked);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState('');
@@ -28,13 +30,14 @@ export function LoginView({ session, onDone }: { session: Session; onDone: () =>
     try {
       await api(setup ? '/api/setup' : '/api/login', {
         method: 'POST',
-        json: setup ? { password: pw, code } : { password: pw },
+        json: { password: pw, code },
       });
       if (codeFromApp()) history.replaceState(null, '', location.pathname);
       onDone();
     } catch (e2) {
       setErr((e2 as Error).message);
       setTyped(true);
+      if (e2 instanceof ApiError && e2.status === 429) setBlocked(true);
     } finally {
       setBusy(false);
     }
@@ -75,23 +78,27 @@ export function LoginView({ session, onDone }: { session: Session; onDone: () =>
         {askCode && (
           <>
             <label>
-              <span>Einrichtungscode</span>
+              <span>{setup ? 'Einrichtungscode' : 'Anmeldecode, um nicht zu warten'}</span>
               <input
                 name="setup-code"
-                autoFocus
+                autoFocus={setup}
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
                 placeholder="XXXX-XXXX-XXXX"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                required
+                required={setup}
               />
             </label>
-            <p>
-              Der Code steht im Protokoll des Servers und in der Datei einrichtungscode.txt im Datenordner. In der
-              Windows-App {APP_NAME} über das Startmenü öffnen, dann ist er schon eingetragen.
-            </p>
+            {setup ? (
+              <p>
+                Der Code steht im Protokoll des Servers und in der Datei einrichtungscode.txt im Datenordner. In der
+                Windows-App {APP_NAME} über das Startmenü öffnen, dann ist er schon eingetragen.
+              </p>
+            ) : (
+              <SignInCodeHelp deployment={session.deployment} />
+            )}
           </>
         )}
         <label>
@@ -142,5 +149,22 @@ export function LoginView({ session, onDone }: { session: Session; onDone: () =>
       </form>
       <ByorriLink />
     </main>
+  );
+}
+
+/** Where the code is that lets the owner in while someone else keeps guessing. */
+function SignInCodeHelp({ deployment }: { deployment?: string }) {
+  if (deployment === 'docker')
+    return (
+      <p>
+        Der Code steht auf dem Rechner, auf dem {APP_NAME} läuft. Dort ausführen:{' '}
+        <code>docker exec lernpilot cat /data/anmeldecode.txt</code>
+      </p>
+    );
+  return (
+    <p>
+      Der Code steht auf dem Rechner, auf dem {APP_NAME} läuft, in der Datei anmeldecode.txt im Datenordner.
+      {deployment === 'windows' && ` ${APP_NAME} dort über das Startmenü öffnen, dann ist er schon eingetragen.`}
+    </p>
   );
 }

@@ -77,24 +77,7 @@ export function deleteSession(db: DatabaseSync, token: string | undefined): void
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
 
-/**
- * Whom an address belongs to. A program on this PC may send from any address in 127.0.0.0/8, a device with IPv6 from
- * any in its /64 network, so each of these counts as one sender. Counting single addresses would let them guess on.
- */
-export function senderOf(address = ''): string {
-  const ip = address.toLowerCase().replace(/^::ffff:(?=[\d.]+$)/, '');
-  if (ip === '::1' || ip.startsWith('127.')) return 'local';
-  if (!ip.includes(':')) return ip;
-  const [left, right] = ip.split('::').map((part) => part.split(':').filter(Boolean));
-  const gap = right ? Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0') : [];
-  return [...left, ...gap, ...(right ?? [])].slice(0, 4).join(':');
-}
-
-/** Who is counted against password guessing: a sender, per password. A new password starts a new count. */
-export const guessKey = (address: string | undefined, stored: string | undefined) =>
-  `${senderOf(address)} ${stored ?? ''}`;
-
-/** Simple in-memory brake: against password guessing, and for the bug report. */
+/** Simple in-memory brake: against password guessing (passwordGuard.ts), and for the bug report. */
 export class LoginLimiter {
   private fails = new Map<string, number[]>();
   private max: number;
@@ -106,7 +89,8 @@ export class LoginLimiter {
   blocked(key: string): boolean {
     const now = Date.now();
     const list = (this.fails.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    this.fails.set(key, list);
+    if (list.length) this.fails.set(key, list);
+    else this.fails.delete(key);
     return list.length >= this.max;
   }
   fail(key: string): void {

@@ -343,10 +343,11 @@ try {
       New-Item -ItemType Directory $shared | Out-Null
       icacls $shared /grant "${account}:(OI)(CI)M" | Out-Null
       icacls $stage /grant "${account}:(OI)(CI)RX" /T /Q | Out-Null
+      $reset = "echo anderes-Passwort-789| `"$node`" `"$script`" --stdin"
       $run = {
-        param([string]$name, $credential)
+        param([string]$name, $credential, [string]$command = $reset)
         # the target comes first: cmd.exe takes a digit right before >> as the stream to redirect
-        $cmd = "@echo off`r`nset LERNPILOT_HOME=$data`r`ncd /d $stage\app`r`necho anderes-Passwort-789| `"$node`" `"$script`" --stdin > `"$shared\$name.txt`" 2>&1`r`n>> `"$shared\$name.txt`" echo Ende %errorlevel%`r`n"
+        $cmd = "@echo off`r`nset LERNPILOT_HOME=$data`r`ncd /d $stage\app`r`n$command > `"$shared\$name.txt`" 2>&1`r`n>> `"$shared\$name.txt`" echo Ende %errorlevel%`r`n"
         [IO.File]::WriteAllText("$shared\$name.cmd", $cmd, [Text.Encoding]::ASCII)
         $p = @{ FilePath = 'cmd.exe'; ArgumentList = '/c', "$shared\$name.cmd"; WorkingDirectory = $shared; Wait = $true; WindowStyle = 'Hidden' }
         if ($credential) { $p.Credential = $credential; $p.LoadUserProfile = $true }
@@ -363,6 +364,17 @@ try {
       Test-Step 'Auch nicht, wenn es die Daten lesen darf' { (& $run 'nur-lesen' $other) -match 'nicht ändern[\s\S]*Ende 1' -and (Get-LoginStatus $new) -eq 200 }
       icacls $data /remove:g $account /T /Q | Out-Null
       Test-Step 'Gegenprobe: derselbe Aufruf mit dem eigenen Konto geht' { (& $run 'eigenes-Konto' $null) -match 'Ende 0' -and (Get-LoginStatus 'anderes-Passwort-789' $web) -eq 200 }
+      Copy-Item "$root\tools\package\sandbox\raten.mjs" $shared
+      Test-Step 'Ein anderes Konto rät das Passwort mit wechselnden Adressen: zehn Versuche, dann ist Schluss (ADR 0022)' {
+        (& $run 'raten' $other "`"$node`" `"$shared\raten.mjs`" $(Get-Port) 100") -match '401 x 10, 429 x 90'
+      }
+      Test-Step 'Das sperrt den Besitzer nicht aus' { (Get-LoginStatus 'anderes-Passwort-789') -eq 429 -and (Get-LoginStatus 'anderes-Passwort-789' $web) -eq 200 }
+      Test-Step 'Den Anmeldecode kann das andere Konto nicht lesen, er lässt ein neues Gerät hinein' {
+        $code = [regex]::Match([IO.File]::ReadAllText("$data\anmeldecode.txt"), '[A-Z2-9]{4}(-[A-Z2-9]{4}){2}').Value
+        $read = & $run 'code-lesen' $other "type `"$data\anmeldecode.txt`" `"$data\einrichtung.html`""
+        $code -and -not $read.Contains($code) -and $read -match 'Ende 1' -and
+        (Invoke-Api POST '/api/login' @{ password = 'anderes-Passwort-789'; code = $code }).status -eq 200
+      }
     } finally {
       Remove-LocalUser $account
     }

@@ -1,6 +1,6 @@
 # ADR 0018: Vergessenes Passwort am Rechner ersetzen
 
-Stand 27.12.2026, für 0.7.0-beta.9.
+Stand 27.12.2026, für 0.7.0-beta.10.
 
 ## Problem
 Wer das Passwort vergisst, kommt bis 0.7.0-beta.8 nur mit einem neuen Datenordner und der letzten Sicherung wieder hinein. Das ist
@@ -26,7 +26,7 @@ nutzen kann, für die Windows-App, Docker und den Start aus dem Quellcode.
 7. **Zeitpunkt und Herkunft** stehen hinter dem Hash im selben Wert. Ältere Versionen lesen nur den Hash, der Rückweg bleibt also offen, und
    eine Wiederherstellung nimmt beides mit dem Passwort mit. Die Einstellungen zeigen, wenn am Rechner zurückgesetzt wurde.
 8. **Die Wartezeit nach Fehlversuchen zählt je Passwort.** Sonst wäre das neue nach zehn falschen Versuchen mit dem alten 15 Minuten
-   gesperrt. Das Raten bleibt gebremst.
+   gesperrt. Das Raten bleibt gebremst (ADR 0022).
 
 ## Verworfen
 - **Zurücksetzen über eine Route,** auch nur für diesen PC: Der Server sieht an einer Anfrage nicht, welcher Benutzer sie stellt.

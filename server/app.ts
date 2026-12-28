@@ -14,6 +14,7 @@ import type { Config } from './config.ts';
 import { CONTROL_ROUTE, type Control, registerControlRoute } from './control.ts';
 import { noteError } from './errorLog.ts';
 import { MAX_FILE_BYTES } from './files.ts';
+import { PasswordGuard } from './passwordGuard.ts';
 import { registerDayRoutes } from './routes/days.ts';
 import { registerFileRoutes } from './routes/files.ts';
 import { LINK_ROUTE, registerLinkRoutes } from './routes/links.ts';
@@ -33,6 +34,8 @@ import { windowsVault } from './windowsVault.ts';
 export { VERSION } from './version.ts';
 
 const MAX_JSON_BYTES = 8 * 1024 * 1024;
+/** what someone who is not signed in may send: a password, a code or a link */
+const MAX_PUBLIC_BYTES = 16 * 1024;
 const UPLOAD_TYPES = [
   'image/png',
   'image/jpeg',
@@ -88,6 +91,9 @@ export async function buildApp(
   const refusedHosts = new Set<string>();
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_JSON_BYTES, trustProxy: false });
   await app.register(cookie);
+  app.addHook('onRoute', (route) => {
+    if (PUBLIC_ROUTES.has(route.url)) route.bodyLimit = MAX_PUBLIC_BYTES;
+  });
 
   app.addContentTypeParser(UPLOAD_TYPES, { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) =>
     done(null, body),
@@ -125,7 +131,9 @@ export async function buildApp(
     reply.code(code).send({ error: code >= 500 ? 'Interner Fehler' : err.message });
   });
 
-  registerSessionRoutes(app, db, {
+  const guard = new PasswordGuard(db, cfg);
+  app.addHook('onClose', async () => guard.close());
+  registerSessionRoutes(app, db, guard, {
     deployment: cfg.deployment,
     setup: opts.setupCode ? { code: opts.setupCode, home: cfg.home } : undefined,
     showResetWindow: opts.showResetWindow,
@@ -141,7 +149,7 @@ export async function buildApp(
   const starter = cfg.deployment === 'windows' ? join(ROOT, '..', `${PRODUCT.exeName}.exe`) : undefined;
   registerOperationRoutes(app, db, cfg, opts.autostart ?? (starter ? windowsAutostart(starter) : undefined));
   registerReportRoutes(app, db, cfg);
-  registerRestoreRoutes(app, db, cfg);
+  registerRestoreRoutes(app, db, cfg, guard);
   registerControlRoute(app, opts.control);
   const updates = new Updates({
     home: cfg.home,

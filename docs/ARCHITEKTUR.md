@@ -138,7 +138,10 @@ flowchart TD
   Namen erreicht (DNS-Rebinding).
 - **Anmeldung:** Ein Endpunkt braucht eine Sitzung, wenn er nicht ausdrücklich ausgenommen ist. Entschieden wird nach der
   zugeordneten Route, nicht nach der Adresse, wie sie gesendet wurde. Das Passwort liegt nur als scrypt-Hash vor,
-  Sitzungen nur als Hash ihres Schlüssels. Nach mehreren Fehlversuchen gilt eine Wartezeit.
+  Sitzungen nur als Hash ihres Schlüssels.
+- **Raten des Passworts:** Nach zehn falschen Versuchen gilt eine Wartezeit von 15 Minuten, für alle unbekannten Geräte zusammen und
+  unabhängig von ihrer Adresse. Ein Gerät, das schon angemeldet war, zählt für sich und wird deshalb nicht mit ausgesperrt
+  ([ADR 0022](adr/0022-passwort-raten.md)).
 - **Ersteinrichtung:** Das erste Passwort lässt sich nur mit dem Einrichtungscode festlegen. Er steht im Datenordner und
   in der Ausgabe des Servers. Die Windows-App bringt ihn selbst mit ([ADR 0017](adr/0017-ersteinrichtung-nur-mit-code.md)).
 - **Vergessenes Passwort:** Kein Endpunkt ersetzt es. Das macht `scripts/passwort.ts` auf dem Rechner selbst, neben dem laufenden
@@ -206,5 +209,6 @@ Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-up
 | [0019](adr/0019-autostart-einstellung.md) | Autostart der Windows-App in den Einstellungen |
 | [0020](adr/0020-links-im-standardbrowser.md) | Links aus der Windows-App im Standardbrowser |
 | [0021](adr/0021-umwandeln.md) | Text und Blöcke umwandeln, Rückfrage vor Verlusten |
+| [0022](adr/0022-passwort-raten.md) | Raten des Passworts bremsen, ohne den Besitzer auszusperren |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.

@@ -1,6 +1,6 @@
 # ADR 0021: Umwandeln von Text und Blöcken
 
-Stand 28.12.2026, für 0.7.0-beta.9.
+Stand 28.12.2026, für 0.7.0-beta.10.
 
 ## Problem
 Im Unterricht ist keine Zeit zum Ordnen: erst mitschreiben, später strukturieren. Umwandeln ging an mehreren Stellen, aber überall anders. Die

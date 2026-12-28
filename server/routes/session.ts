@@ -4,20 +4,18 @@ import {
   checkSession,
   createSession,
   deleteSession,
-  guessKey,
   hasPassword,
   LoginLimiter,
   MIN_PASSWORD_LENGTH,
   SESSION_COOKIE,
   SESSION_DAYS,
   setPassword,
-  verifyPassword,
 } from '../auth.ts';
 import type { Deployment } from '../config.ts';
-import { getSetting } from '../db.ts';
 import { HttpError } from '../errors.ts';
+import type { PasswordGuard } from '../passwordGuard.ts';
 import { isHttps, isLocalDirect } from '../security.ts';
-import { removeSetupCode, setupCodeMatches } from '../setupCode.ts';
+import { codeMatches, removeCodes } from '../setupCode.ts';
 import { text } from '../validation.ts';
 import { VERSION } from '../version.ts';
 
@@ -40,58 +38,56 @@ type Options = {
 export function registerSessionRoutes(
   app: FastifyInstance,
   db: DatabaseSync,
+  guard: PasswordGuard,
   { deployment, setup, showResetWindow, opensLinks }: Options,
 ): void {
-  const limiter = new LoginLimiter();
-  // the socket address only: a header (tailscale-user-login) can be set by anyone who reaches the port directly
-  const clientOf = (req: FastifyRequest) => req.socket.remoteAddress ?? '';
-
-  const startSession = (req: FastifyRequest, reply: FastifyReply) =>
-    reply.setCookie(SESSION_COOKIE, createSession(db, req.headers['user-agent'] ?? ''), {
+  const startSession = (req: FastifyRequest, reply: FastifyReply) => {
+    const token = createSession(db, req.headers['user-agent'] ?? '');
+    reply.setCookie(SESSION_COOKIE, token, {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
       secure: isHttps(req),
       maxAge: SESSION_DAYS * 86400,
     });
+    guard.remember(req, reply, token);
+  };
 
   app.get('/api/health', async () => ({ ok: true, version: VERSION }));
 
-  app.get('/api/session', async (req) => ({
-    authenticated: checkSession(db, req.cookies[SESSION_COOKIE]),
-    setupNeeded: !hasPassword(db),
-    // for the web app up to 0.7.0-beta.7, which may still come from a browser's cache
-    setupWithCode: !hasPassword(db),
-    version: VERSION,
-    // the sign-in page explains where a forgotten password can be replaced
-    deployment,
-    resetWindow: !!showResetWindow && isLocalDirect(req),
-    opensLinks: !!opensLinks && isLocalDirect(req),
-  }));
+  app.get('/api/session', async (req, reply) => {
+    const authenticated = checkSession(db, req.cookies[SESSION_COOKIE]);
+    // also for devices that signed in before 0.7.0-beta.10
+    if (authenticated) guard.remember(req, reply);
+    return {
+      authenticated,
+      setupNeeded: !hasPassword(db),
+      // for the web app up to 0.7.0-beta.7, which may still come from a browser's cache
+      setupWithCode: !hasPassword(db),
+      version: VERSION,
+      // the sign-in page explains where a forgotten password can be replaced
+      deployment,
+      resetWindow: !!showResetWindow && isLocalDirect(req),
+      opensLinks: !!opensLinks && isLocalDirect(req),
+    };
+  });
 
   app.post<{ Body: PasswordBody }>('/api/setup', async (req, reply) => {
     if (hasPassword(db)) throw new HttpError(409, 'Passwort ist bereits eingerichtet');
     // no waiting time after wrong codes: all accounts on a PC share one address, so anyone could keep the owner out,
     // and 60 bits cannot be guessed anyway
-    if (!setup || !setupCodeMatches(setup.code, req.body?.code))
+    if (!setup || !codeMatches(setup.code, req.body?.code))
       throw new HttpError(403, 'Einrichtungscode falsch oder abgelaufen. Bei jedem Start gibt es einen neuen.');
     const password = text(req.body?.password) ?? '';
     if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, 'Mindestens 8 Zeichen');
     setPassword(db, password);
-    removeSetupCode(setup.home);
+    removeCodes(setup.home);
     startSession(req, reply);
     return { ok: true };
   });
 
   app.post<{ Body: PasswordBody }>('/api/login', async (req, reply) => {
-    const stored = getSetting(db, 'password');
-    const client = guessKey(clientOf(req), stored);
-    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
-    if (!stored || !verifyPassword(text(req.body?.password) ?? '', stored)) {
-      limiter.fail(client);
-      throw new HttpError(401, 'Passwort falsch');
-    }
-    limiter.reset(client);
+    if (!guard.verify(req, req.body?.password, { code: req.body?.code })) throw new HttpError(401, 'Passwort falsch');
     startSession(req, reply);
     return { ok: true };
   });
@@ -102,36 +98,28 @@ export function registerSessionRoutes(
     return { ok: true };
   });
 
-  app.post<{ Body: ChangePasswordBody }>('/api/password', async (req) => {
-    const stored = getSetting(db, 'password');
-    const client = guessKey(clientOf(req), stored);
-    if (limiter.blocked(client)) throw new HttpError(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
-    const current = text(req.body?.current);
+  app.post<{ Body: ChangePasswordBody }>('/api/password', async (req, reply) => {
+    if (!guard.verify(req, req.body?.current)) throw new HttpError(401, 'Aktuelles Passwort falsch');
     const next = text(req.body?.next);
-    if (!stored || !verifyPassword(current ?? '', stored)) {
-      limiter.fail(client);
-      throw new HttpError(401, 'Aktuelles Passwort falsch');
-    }
-    limiter.reset(client);
     if (!next || next.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, 'Mindestens 8 Zeichen');
     setPassword(db, next, 'app');
+    guard.remember(req, reply); // this device stays known, it has to sign in again right away
     return { ok: true, message: 'Passwort geändert. Alle Geräte müssen sich neu anmelden.' };
   });
 
   // No route replaces a forgotten password: that needs access to the data folder on the host (ADR 0018). This one
   // only brings up the window in which the user signed in at the PC does it.
   if (showResetWindow) {
-    const calls = new LoginLimiter();
+    const calls = new LoginLimiter(); // one count for all: an address can be changed at will
     app.post(RESET_WINDOW_ROUTE, async (req, reply) => {
       if (!isLocalDirect(req))
         throw new HttpError(403, 'Das Passwort lässt sich nur am PC zurücksetzen, auf dem Tagstep läuft');
-      const client = clientOf(req);
-      if (calls.blocked(client))
+      if (calls.blocked(''))
         throw new HttpError(
           429,
           'Das Fenster wurde zu oft angefordert. Rechtsklick auf das Tagstep-Symbol neben der Uhr, dann „Passwort zurücksetzen …“.',
         );
-      calls.fail(client);
+      calls.fail('');
       showResetWindow();
       return reply.code(202).send({ ok: true });
     });

@@ -100,6 +100,12 @@ Der vorherige Stand bleibt als `vor-wiederherstellung-<Zeit>.db` im Datenordner 
 
 Einzelne Tage lassen sich ohne Wiederherstellung über **Versionen** im Tag zurückholen.
 
+### Anmeldung gesperrt
+
+Nach zehn falschen Passwörtern nimmt Tagstep 15 Minuten lang keins mehr an. Geräte, die sich mit dem jetzigen Passwort schon einmal
+angemeldet haben, betrifft das nur, wenn die Fehlversuche von ihnen selbst kamen. Mit dem Anmeldecode geht es sofort: Er steht so lange
+in der Datei `anmeldecode.txt` im Datenordner, und die Anmeldeseite zeigt ein Feld dafür.
+
 ### Passwort vergessen
 
 Am Server-PC im Programmordner `passwort-lernpilot.cmd` doppelklicken und zweimal das neue Passwort eingeben, die Eingabe bleibt

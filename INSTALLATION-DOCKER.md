@@ -239,6 +239,19 @@ Passwort wieder an. Was ein Gerät noch nicht gesendet hat, bleibt dort und wird
   mit dem Einrichtungscode ein Passwort festlegen und erst danach die letzte Sicherung
   [wiederherstellen](#sichern-und-wiederherstellen). Was nach dieser Sicherung geschrieben wurde, fehlt dann. Das alte Volume behalten, bis alles kontrolliert ist.
 
+## Anmeldung gesperrt
+
+Nach zehn falschen Passwörtern nimmt Tagstep 15 Minuten lang keins mehr an. Geräte, die sich mit dem jetzigen Passwort schon einmal
+angemeldet haben, betrifft das nur, wenn die Fehlversuche von ihnen selbst kamen. Mit dem Anmeldecode geht es sofort. Er steht so lange
+im Container:
+
+```sh
+docker exec lernpilot cat /data/anmeldecode.txt
+```
+
+Nach einem abgewiesenen Versuch zeigt die Anmeldeseite ein Feld dafür. Der Code ersetzt das Passwort nicht. Kommen die Versuche nicht von
+dir, kann jemand anderes die Seite erreichen: Prüfe dann, an welche Adresse der Port in `docker-compose.yml` gebunden ist.
+
 ## Windows-PC mit Docker Desktop
 
 Zum Ausprobieren, wenn Windows das Setup blockiert. Tagstep läuft dann in Docker und wird im Browser
@@ -295,8 +308,8 @@ und Tagstep kommt als Image, nicht als Programm oder Skript.
 
 - Läuft ohne root (uid 1000), mit schreibgeschütztem Dateisystem und ohne Linux-Sonderrechte. Nur `/data` ist
   beschreibbar.
-- Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort, zu viele Fehlversuche
-  werden gebremst.
+- Nach außen erreichbar nur, wenn du es in `docker-compose.yml` einstellst. Immer mit Passwort. Nach zehn
+  Fehlversuchen müssen unbekannte Geräte 15 Minuten warten ([Anmeldung gesperrt](#anmeldung-gesperrt)).
 - Die erste Einrichtung geht nur mit dem Einrichtungscode aus dem Protokoll.
 - Ein vergessenes Passwort lässt sich nur auf dem Docker-Rechner ersetzen. Wer dort Container bedienen darf, kann das und kommt
   auch an die Daten.
