@@ -59,6 +59,9 @@ Die Bilder zeigen ausgedachte Beispieldaten.
 Updates, Sicherung und Wiederherstellung beschreibt [UPDATE-UND-SICHERUNG.md](UPDATE-UND-SICHERUNG.md), bekannte Grenzen
 stehen in [EINSCHRAENKUNGEN.md](EINSCHRAENKUNGEN.md), Änderungen je Version in [CHANGELOG.md](CHANGELOG.md).
 
+Eine Windows-Codesignatur haben die Pakete noch nicht. Welche Regeln dafür gelten werden, steht in der
+[Code signing policy](CODE-SIGNING-POLICY.md) (englisch und deutsch).
+
 ## Datenschutz
 
 Tagstep läuft ohne Cloud. **Für den Betrieb ist kein externes Benutzerkonto nötig**, nur ein selbst gewähltes Passwort
