@@ -2103,7 +2103,7 @@ await step(
     await arrived(['w1 paragraph Anderswo umgewandelt', 'w2 paragraph Anderswo weiter'], 'Konflikt');
     await page.locator('.lp-banner', { hasText: 'anderen Gerät' }).waitFor();
 
-    const other = '2026-10-12';
+    const other = '2026-10-31';
     await put([B('v1', 'paragraph', 'Früher nur Text'), B('v2', 'paragraph', 'Frühere Zeile')], other);
     await openDay(other, [marked('v1', 'Closures'), B('v2', 'paragraph', 'Zweite Zeile')]);
     await page.getByRole('button', { name: 'Versionen', exact: true }).click();
