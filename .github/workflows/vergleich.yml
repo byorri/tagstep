@@ -1,0 +1,32 @@
+# Temporary: compares the package of one run with the published 0.7.0-beta.10. The branch is deleted afterwards.
+name: Paketvergleich
+on:
+  push:
+    branches: [claude/paketvergleich]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  vergleich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download 52407372051 -n windows-unsigniert -D neu
+      - run: gh release download v0.7.0-beta.10 -p inhalt.json -p release-info.json -p '*mpl-quellen.tar' -D alt
+      - run: |
+          sha256sum neu/* alt/*
+          diff alt/release-info.json neu/release-info.json || true
+          node -e '
+            const read = (d) => new Map(JSON.parse(require("fs").readFileSync(d + "/inhalt.json", "utf8")).map((f) => [f.path, f]));
+            const [a, n] = [read("alt"), read("neu")];
+            const all = [...new Set([...a.keys(), ...n.keys()])].sort();
+            const differ = all.filter((p) => a.get(p)?.sha256 !== n.get(p)?.sha256);
+            console.log(`alt ${a.size}, neu ${n.size}, gleich ${all.length - differ.length}, abweichend ${differ.length}`);
+            for (const p of differ) console.log(p, a.get(p)?.size ?? "fehlt", n.get(p)?.size ?? "fehlt");'
+      - run: |
+          for d in alt neu; do mkdir "$d-mpl"; tar -xf $d/*mpl-quellen.tar -C "$d-mpl"; done
+          find alt-mpl -type f | wc -l
+          diff -rq alt-mpl neu-mpl && echo "MPL-Quellen: Inhalt gleich"
