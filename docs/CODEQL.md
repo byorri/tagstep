@@ -148,7 +148,7 @@ Adressen umgehen. Die Veröffentlichung von 0.7.0-beta.9 wurde deshalb angehalte
 | 38 | `POST /api/login` | **Echte Schwachstelle.** Ohne Anmeldung erreichbar. Ein Programm auf demselben PC, auch aus einem anderen Konto, sendet aus 127.0.0.0/8 und hatte je Adresse zehn neue Versuche. Gemessen unter Linux: 300 Versuche von 30 Adressen in 12 Sekunden, keiner abgewiesen; unter Windows 100 in 4 Sekunden. Umgekehrt sperrten zehn Versuche alle Geräte hinter derselben Adresse aus. | Behoben, [ADR 0022](adr/0022-passwort-raten.md) |
 | 39 | `POST /api/password` | **Dieselbe Ursache, geringeres Risiko.** Nur mit gültiger Sitzung erreichbar (gemessen: sonst 401). Wer eine offene Sitzung hat, liest und ändert die Einträge ohnehin, konnte so aber zusätzlich das Passwort erraten und den Besitzer aussperren. `/api/restore/apply` und `/api/restore/undo` fragten das Passwort mit derselben Bremse ab, sie sind nicht gemeldet. | Behoben, dieselbe Korrektur für alle vier Stellen |
 
-**Geltungsbereich nach der Korrektur** (gemessen an einer Testinstanz, unter Linux):
+**Geltungsbereich nach der Korrektur** (gemessen an einer Testinstanz unter Linux, die ersten beiden Zeilen auch unter Windows):
 
 | Wer rät | Ergebnis |
 | --- | --- |
@@ -159,16 +159,16 @@ Adressen umgehen. Die Veröffentlichung von 0.7.0-beta.9 wurde deshalb angehalte
 | Eine Sitzung, Anmelden, Ändern und Wiederherstellen gemischt | zusammen zehn Versuche |
 
 **Serverlast:** Jeder geprüfte Versuch rechnet rund 45 ms im einzigen Hauptthread. Während der Last hat jemand ohne Pause einen Tag geöffnet.
-Mittlere Dauer in Millisekunden:
+Mittlere Dauer in Millisekunden, unter Linux und auf einem kleinen Windows-PC mit zwei Kernen:
 
-| Last ohne Pause | vorher | jetzt |
-| --- | --- | --- |
-| keine | 2 | 2 |
-| Anmelden, 50 Verbindungen, eine Adresse | 7 | 9 |
-| Anmelden, 200 Verbindungen, eine Adresse | 22 | 23 |
-| Anmelden, 10 Verbindungen, wechselnde Adressen | 342 | 2 |
-| Anmelden, 50 Verbindungen, wechselnde Adressen | 1735 | 7 |
-| Anfragen mit 4 MB, 5 Verbindungen | 36 | 32 |
+| Last ohne Pause | Linux vorher | Linux jetzt | Windows vorher | Windows jetzt |
+| --- | --- | --- | --- | --- |
+| keine | 2 | 2 | 2 | 2 |
+| Anmelden, 50 Verbindungen, eine Adresse | 7 | 9 | 47 | 54 |
+| Anmelden, 200 Verbindungen, eine Adresse | 22 | 23 | 187 | 225 |
+| Anmelden, 10 Verbindungen, wechselnde Adressen | 342 | 2 | 383 | 10 |
+| Anmelden, 50 Verbindungen, wechselnde Adressen | 1735 | 7 | 1965 | 38 |
+| Anfragen mit 4 MB, 5 Verbindungen | 36 | 32 | 26 | 47 |
 
 **Was bleibt:** Unbekannte Geräte haben zusammen höchstens 960 Versuche am Tag. Auch eine Ablehnung kostet etwas Zeit, und gegen eine
 Überlastung der Leitung oder des Rechners schützt Tagstep nicht. Beides steht mit den weiteren Grenzen in ADR 0022.

@@ -1918,6 +1918,42 @@ await step(
     await page.keyboard.press('Backspace');
     assert(!(await question().isVisible()), 'Rückfrage beim Versehen');
     assert((await outline(D)).endsWith('fz paragraph Ende'), 'Versehen: ' + (await outline(D)));
+    // a slow PC draws the change later than the next key or click: the cursor stays where that one put it, and
+    // marked text is not marked again, or the next letter would replace all of it
+    const link = { type: 'link', href: 'https://example.org/', content: [T('Link')] };
+    const text = [B('fb', 'paragraph', 'davor'), B('fy', 'paragraph', [T('fett', { bold: true }), T(' und '), link])];
+    const marked = 'fy merksatz fett und <Link> / fz merksatz Ende';
+    for (const [mark, tool, move, key, expected] of [
+      [
+        false,
+        'Frage',
+        () => page.keyboard.press('Home'),
+        'Backspace',
+        'fb paragraph davor / fy paragraph fett und <Link> / fz paragraph Ende',
+      ],
+      [
+        true,
+        'Control+Shift+Digit2',
+        () => cursorIn('fb').then(() => page.keyboard.press('End')),
+        '!',
+        `fb paragraph davor! / ${marked}`,
+      ],
+      [true, 'Control+Shift+Digit2', () => page.keyboard.press('ArrowRight'), '!', `fb paragraph davor / ${marked}!`],
+    ]) {
+      await openDay(D, [...text, B('fz', 'paragraph', 'Ende')]);
+      if (mark) await markFrom('fy', 0, 'fz', 4);
+      else await cursorIn('fz');
+      await page.evaluate(() => {
+        const draw = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 300);
+      });
+      await (mark ? page.keyboard.press(tool) : toolOf(tool).click());
+      await move();
+      await page.waitForTimeout(500);
+      await page.keyboard.press(key);
+      const now = (await outline(D)).replaceAll('\n', ' / ');
+      assert(now === expected, 'langsam gezeichnet: ' + now);
+    }
   },
 );
 

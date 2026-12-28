@@ -55,9 +55,10 @@ Anfrage mit.
 ## Was bleibt
 - Unbekannte haben zusammen höchstens 960 Versuche am Tag. Ein gutes Passwort ist damit nicht zu erraten, ein sehr häufiges wie `12345678` schon.
 - Rät jemand ohne Pause, braucht ein neues Gerät so lange den Anmeldecode. Bekannte Geräte merken davon nichts.
-- Eine Flut von Anfragen kostet weiter Zeit, auch wenn jede abgewiesen wird. Gemessen dauert das Öffnen eines Tages mit 50 Verbindungen ohne
-  Pause 7 ms statt 2 ms (vorher 1735 ms), mit 200 Verbindungen 23 ms, bei Anfragen mit 4 MB 32 ms. Eine Überlastung der Leitung oder des
-  Rechners verhindert Tagstep nicht. Es ist nicht dafür gebaut, ohne Schutz davor im Internet zu stehen.
+- Eine Flut von Anfragen kostet weiter Zeit, auch wenn jede abgewiesen wird. Auf einem kleinen Windows-PC mit zwei Kernen dauert das Öffnen
+  eines Tages sonst 2 ms, bei 50 Verbindungen ohne Pause 38 ms (vorher fast 2 Sekunden), bei 200 Verbindungen 225 ms. Alle Messwerte stehen
+  in [CODEQL.md](../CODEQL.md). Eine Überlastung der Leitung oder des Rechners verhindert Tagstep nicht. Es ist nicht dafür gebaut, ohne
+  Schutz davor im Internet zu stehen.
 - Der Zähler steht im Arbeitsspeicher. Ein Neustart des Servers leert ihn, auslösen kann den nur, wer den Rechner bedient oder angemeldet ist.
 
 ## Folgen

@@ -99,18 +99,28 @@ function apply(editor: LpEditor, plan: Plan, keepSelection: boolean) {
 
 /** React draws a new marker a moment later. Until then its text is not on the page, the browser cuts the marked text
  * short, and ProseMirror takes that over. Once the text is there, the selection is set again, in the editor and on the
- * page, unless something was written meanwhile. */
+ * page, unless something was written meanwhile. A key or a click comes first: it works on the right selection, and the
+ * cursor stays where it was moved to. */
 function keepSelectionUntilDrawn(editor: LpEditor) {
   const view = editor.prosemirrorView;
   const { doc, selection: wanted } = view.state;
+  const waiting = new AbortController();
+  const over = () => view.isDestroyed || view.state.doc !== doc;
+  const settle = () => {
+    waiting.abort();
+    if (over()) return;
+    if (!view.state.selection.eq(wanted))
+      editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, wanted.anchor, wanted.head)));
+    if (view.hasFocus()) view.focus(); // also when only the page has lost it and ProseMirror has not noticed yet
+  };
+  for (const type of ['keydown', 'pointerdown'])
+    document.addEventListener(type, settle, { capture: true, signal: waiting.signal });
+  const drawn = () => [wanted.anchor, wanted.head].every((pos) => view.domAtPos(pos).node.isConnected);
   const next = (frames: number) =>
     requestAnimationFrame(() => {
-      if (view.isDestroyed || view.state.doc !== doc) return;
-      const drawn = [wanted.anchor, wanted.head].every((pos) => view.domAtPos(pos).node.isConnected);
-      if (!drawn && frames > 0) return next(frames - 1);
-      if (!view.state.selection.eq(wanted))
-        editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, wanted.anchor, wanted.head)));
-      if (view.hasFocus()) view.focus(); // also when only the page has lost it and ProseMirror has not noticed yet
+      if (waiting.signal.aborted) return;
+      if (over() || drawn() || frames === 0) settle();
+      else next(frames - 1);
     });
   next(60);
 }
