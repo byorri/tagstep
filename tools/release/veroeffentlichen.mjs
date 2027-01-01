@@ -67,7 +67,7 @@ function findDraft(o) {
 }
 
 /** The commit an annotated or a plain tag leads to. The shorter commits/tags/<name> answered 422 for an existing annotated tag. */
-function taggedCommit(o) {
+export function taggedCommit(o) {
   const { object } = api(o, `repos/${o.repo}/git/ref/tags/v${o.version}`);
   return object.type === 'tag' ? api(o, `repos/${o.repo}/git/tags/${object.sha}`).object.sha : object.sha;
 }
@@ -85,7 +85,13 @@ function prepare(o) {
   if (attempt(() => api(o, `repos/${o.repo}/immutable-releases`))?.enabled !== true)
     fail(`${o.repo}: „Unveränderliche Releases“ ist nicht eingeschaltet oder ließ sich nicht prüfen (Settings, General, Releases).`);
   const fromSource = o.repo === sourceRepository;
-  if (fromSource) {
+  if (fromSource && o.tagBeimVeroeffentlichen) {
+    // GitHub creates the tag with the publication, on the commit the draft names; a tag from before has to fit
+    const tagged = attempt(() => taggedCommit(o));
+    if (tagged && tagged !== manifest.commit) fail(`Das Tag v${o.version} zeigt schon auf ${tagged.slice(0, 12)}.`);
+    if (attempt(() => api(o, `repos/${o.repo}/commits/${manifest.commit}`))?.sha !== manifest.commit)
+      fail(`${manifest.commit.slice(0, 12)} liegt nicht in ${o.repo}.`);
+  } else if (fromSource) {
     // without the tag GitHub would create one on whatever main is at that moment
     const tagged = attempt(() => taggedCommit(o));
     if (!tagged) fail(`Das Tag v${o.version} fehlt in ${o.repo}. Erst hochladen: git push origin v${o.version}`);
@@ -103,7 +109,7 @@ export function uploadDraft(o) {
   o.gh([
     ...['release', 'create', `v${o.version}`, '--repo', o.repo, '--draft', '--title', `${o.product.name} ${o.version}`],
     ...['--notes', o.text ? `${o.text.trim()}\n\n${manifest.notes}` : manifest.notes],
-    ...(fromSource ? ['--verify-tag'] : []),
+    ...(fromSource ? (o.tagBeimVeroeffentlichen ? ['--target', manifest.commit] : ['--verify-tag']) : []),
     ...(manifest.channel === 'beta' ? ['--prerelease'] : []),
     ...files.map((f) => join(o.dir, f.name)),
   ]);
@@ -118,6 +124,8 @@ function readyDraft(o) {
   const draft = findDraft(o) ?? fail(`In ${o.repo} liegt kein Entwurf zu ${o.version}. Erst ohne --freischalten hochladen.`);
   if (draft.prerelease !== (manifest.channel === 'beta')) fail('Die Angabe „Pre-release“ im Entwurf passt nicht zum Kanal.');
   compare(files, draft, 'Der Entwurf stimmt nicht mit dem Ordner überein, nichts veröffentlicht');
+  if (o.tagBeimVeroeffentlichen && draft.target_commitish !== manifest.commit)
+    fail('Der Entwurf zeigt nicht auf den gebauten Commit, nichts veröffentlicht.');
   return { manifest, files, draft };
 }
 
@@ -141,11 +149,13 @@ export async function publishDraft(o) {
   const asked = readyDraft(o);
   if (!(await o.confirm({ manifest: asked.manifest, files: asked.files, url: asked.draft.html_url }))) return undefined;
   // the question may have waited for hours: what goes out is checked now, and is what the yes was given for
-  const { files, draft } = readyDraft(o);
+  const { manifest, files, draft } = readyDraft(o);
   if (draft.id !== asked.draft.id || !same(files, asked.files)) fail('Ordner oder Entwurf haben sich seit der Frage geändert, nichts veröffentlicht.');
   checkDownload(o, files);
   const done = api(o, '-X', 'PATCH', `repos/${o.repo}/releases/${draft.id}`, '-F', 'draft=false');
   compare(files, done, 'Veröffentlicht, aber GitHub nennt jetzt andere Dateien. Bitte sofort prüfen');
+  if (o.tagBeimVeroeffentlichen && (done.immutable !== true || taggedCommit(o) !== manifest.commit))
+    fail('Veröffentlicht, aber Tag oder Unveränderlichkeit stimmen nicht. Bitte sofort prüfen.');
   return done.html_url;
 }
 

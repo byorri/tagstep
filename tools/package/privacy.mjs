@@ -29,7 +29,9 @@ let known;
 /** Patterns for this PC, its user and the git identity, plus Tailscale names and private addresses. */
 export function patterns() {
   if (known) return known;
-  const own = [userInfo().username, hostname(), homedir()];
+  // the account of a throwaway runner at GitHub names nobody, and "runner" is an ordinary word
+  const account = process.env.GITHUB_ACTIONS === 'true' ? [] : [userInfo().username];
+  const own = [...account, hostname(), homedir()];
   for (const key of ['user.email', 'user.name']) {
     try {
       own.push(run('git', ['config', key]).trim());

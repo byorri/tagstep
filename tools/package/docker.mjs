@@ -1,5 +1,6 @@
 // Builds the Docker archives (ADR 0008; image and archive names stay after the rename, ADR 0013): node tools/package/docker.mjs --out <folder>
-// From committed files only (git archive HEAD into a fresh build context), one image per platform with Docker in WSL,
+// From committed files only (git archive HEAD into a fresh build context), one image per platform with Docker in WSL, or
+// with the Docker of a Linux machine such as the runners of GitHub (ADR 0023),
 // saved as lernpilot-<version>-<arch>.tar for `docker load`. Each image's /app is copied out and privacy-checked like
 // the Windows package. Appends the archives to <folder>/SHA256SUMS when that exists (written by build.mjs).
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rena
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sumsFor } from '../release/lib.mjs';
-import { buildBaseSources, nodeLicence } from './basis-quellen.mjs';
+import { buildBaseSources, nodeLicence, tar } from './basis-quellen.mjs';
 import { withSpace } from './platz.mjs';
 import { scan } from './privacy.mjs';
 
@@ -21,8 +22,9 @@ const IMAGE = `lernpilot:${version}`;
 const CHANNEL = 'lernpilot:beta';
 const BASE = 'node:24-alpine'; // the Dockerfile's default
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...opts });
-const wsl = (...args) => run('wsl.exe', ['-e', ...args]);
-const toWsl = (p) => wsl('wslpath', '-a', p.replace(/\\/g, '/')).trim();
+const onWindows = process.platform === 'win32';
+const wsl = (...args) => (onWindows ? run('wsl.exe', ['-e', ...args]) : run(args[0], args.slice(1)));
+const toWsl = (p) => (onWindows ? wsl('wslpath', '-a', p.replace(/\\/g, '/')).trim() : p);
 
 if (run('git', ['status', '--porcelain']).trim()) throw new Error('nicht eingecheckte oder neue Dateien; erst committen');
 const commit = run('git', ['rev-parse', 'HEAD']).trim();
@@ -34,8 +36,8 @@ const work = workOf(id);
 const ctx = join(work, 'ctx');
 mkdirSync(ctx, { recursive: true });
 run('git', ['archive', '--format=tar', '-o', join(work, 'src.tar'), 'HEAD']);
-// Windows' own tar: the one of Git Bash reads C: as a remote host
-run(join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', join(work, 'src.tar'), '-C', ctx]);
+// Windows' own tar there: the one of Git Bash reads C: as a remote host
+tar(['-xf', join(work, 'src.tar'), '-C', ctx]);
 console.log(`${IMAGE} aus ${commit.slice(0, 7)}`);
 
 const archives = [];

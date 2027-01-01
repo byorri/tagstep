@@ -88,7 +88,8 @@ export function prepareRelease(o) {
     const prev = verifyManifest(o.previous.bytes, o.previous.sig, { keys, appId: product.appId, channel, now: new Date(o.previous.checkedAt ?? now) });
     if (compareVersions(version, prev.version) <= 0) fail(`${version} ist nicht neuer als die letzte Freigabe ${prev.version}.`);
     lastSequence = prev.sequence;
-    sequence = prev.sequence + 1;
+    // a number reserved for a signature that was never published is not used again (tools/steuerung)
+    sequence = Math.max(prev.sequence + 1, o.sequence ?? 0);
     migration = info.schema !== prev.schema;
   }
   if (!Number.isInteger(sequence) || sequence < 1) fail('Ohne --vorher sind --sequenz und --migration Pflicht (erste Freigabe im Kanal).');

@@ -2,6 +2,18 @@
 
 Jede Version hat hier einen Abschnitt. `tools/release/freigeben.mjs` übernimmt ihn als Versionshinweis.
 
+## [0.7.0-beta.11] – 2027-01-01
+
+Erste Version aus dem automatisierten Release-Ablauf. An den Funktionen ändert sich nichts.
+
+Sicherheit:
+- Die mitgelieferte Bibliothek minimatch ist auf 11.0.31 aktualisiert
+  ([GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)).
+
+Geändert:
+- **Signatur der Updates:** Sie entsteht jetzt auf GitHub in einem privaten Freigabe-Repository statt auf dem PC der Projektleitung,
+  erst nach deren ausdrücklicher Freigabe. Der Notfallschlüssel bleibt offline. Das Windows-Setup ist weiterhin nicht digital signiert.
+
 ## [0.7.0-beta.10] – 2026-12-28
 
 0.7.0-beta.9 wurde nicht veröffentlicht. Bei der letzten Prüfung davor fiel die folgende Sicherheitslücke auf. 0.7.0-beta.10 enthält alles,

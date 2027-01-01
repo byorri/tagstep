@@ -82,7 +82,7 @@ async function axe(page) {
   return v.map((x) => `${x.id} (${x.nodes.length})`);
 }
 
-const browser = await chromium.launch({ channel: 'msedge' });
+const browser = await chromium.launch({ channel: 'msedge', chromiumSandbox: true });
 
 // ---- Windows, at the server PC ----------------------------------------------------------------------------------
 {

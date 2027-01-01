@@ -65,6 +65,7 @@ const errors = [];
 async function browser() {
   ctx = await chromium.launchPersistentContext(join(temp, 'browser'), {
     channel: 'msedge',
+    chromiumSandbox: true,
     headless: true,
     viewport: { width: 1280, height: 860 },
   });

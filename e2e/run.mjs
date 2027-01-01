@@ -13,6 +13,8 @@ import { DOC_FORMAT } from '../shared/document.ts';
 import { setupCode, signInCode } from './setup-code.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { release } = JSON.parse(readFileSync(join(ROOT, 'product.json'), 'utf8'));
+const SOURCE = `https://github.com/${release.sourceRepository}`;
 // two browsers side by side: node node_modules/vite/bin/vite.js build, then E2E_BUILT=1 and for the second one also
 // E2E_CHANNEL=chrome E2E_PORT=8446 E2E_OUT=chrome
 const OUT = join(ROOT, 'test-results', process.env.E2E_OUT ?? '');
@@ -78,7 +80,8 @@ for (let i = 0; i < 50; i++) {
 }
 
 // E2E_CHANNEL=chrome: the same run in Chrome
-const browserOpts = { channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true };
+// Playwright starts Chromium without its sandbox unless asked: every launch here and in the other scripts keeps it on
+const browserOpts = { channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true, chromiumSandbox: true };
 const userDir = mkdtempSync(join(tmpdir(), 'lernpilot-e2e-browser-'));
 const tempDirs = [HOME, userDir];
 let ctx = await chromium.launchPersistentContext(userDir, {
@@ -3598,7 +3601,7 @@ await step(
         }
         throw new Error(`${what}: nicht nach ${ms / 1000} s`);
       };
-      const open = async (day, previews) => {
+      const open = async (day, previews, ms = 8000) => {
         const target = await (await fetch(`${DEBUG}/json/new?${BASE}/lizenz.txt`, { method: 'PUT' })).json();
         const send = await connect(target.webSocketDebuggerUrl);
         const run = async (fn, ...args) => {
@@ -3648,7 +3651,7 @@ await step(
             return Buffer.from(data, 'base64').length > 600;
           },
         };
-        await until('Tag offen', 8000, async () =>
+        await until('Tag offen', ms, async () =>
           (await tab.text(previews - 1).catch(() => '')).includes('Live-Vorschau'),
         );
         return tab;
@@ -3693,7 +3696,10 @@ await step(
       // a second tab opened while the first one hangs
       await a.press(0, 'Ausführen');
       await until('Hänger läuft an', 15000, async () => (await busy()).length);
-      const second = await open(other, 1);
+      // only this opening gets more time: the hanging tab keeps a processor of a small CI runner busy
+      const opening = Date.now();
+      const second = await open(other, 1, 20000);
+      const opened = Date.now() - opening;
       await second.press(0, 'Ausführen');
       let wrong = '';
       const inTab = await until('zweiter Tab läuft', 25000, async () => {
@@ -3702,7 +3708,7 @@ await step(
         return /läuft \d+/.test(text);
       });
       assert(!wrong, 'zweiter Tab, falsche Meldung: ' + wrong.replace(/\n+/g, ' | '));
-      return `Runden ${times.map((t) => (t / 1000).toFixed(1)).join(', ')} s, Stopp ${(stopped / 1000).toFixed(1)} s, zweiter Tab ${(inTab / 1000).toFixed(1)} s`;
+      return `Runden ${times.map((t) => (t / 1000).toFixed(1)).join(', ')} s, Stopp ${(stopped / 1000).toFixed(1)} s, zweiter Tab offen nach ${(opened / 1000).toFixed(1)} s, läuft nach ${(inTab / 1000).toFixed(1)} s`;
     } finally {
       await b.close();
     }
@@ -3951,11 +3957,9 @@ await step(
     await w.goto(`${BASE}/#/einstellungen`);
     const about = w.getByRole('region', { name: 'Über Tagstep' });
     const source = about.getByRole('link', { name: 'Quellcode' });
-    await handedOver('Quellcode', 'https://github.com/byorri/tagstep', () => source.click());
-    await handedOver('Mittlere Maustaste', 'https://github.com/byorri/tagstep', () =>
-      source.click({ button: 'middle' }),
-    );
-    await handedOver('Tastatur', 'https://github.com/byorri/tagstep', () => source.press('Enter'));
+    await handedOver('Quellcode', SOURCE, () => source.click());
+    await handedOver('Mittlere Maustaste', SOURCE, () => source.click({ button: 'middle' }));
+    await handedOver('Tastatur', SOURCE, () => source.press('Enter'));
     await opensHere('Lizenztext', `${BASE}/lizenz.txt`, () => about.getByRole('link', { name: 'Lizenztext' }).click());
     const mail = await about.locator('a[href^="mailto:"]').evaluate((a) => {
       let kept = false;

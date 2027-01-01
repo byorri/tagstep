@@ -176,7 +176,7 @@ const DIALOGS = [
 ];
 
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge' });
+const browser = await chromium.launch({ channel: 'msedge', chromiumSandbox: true });
 const rows = [];
 const stability = [];
 let setupDone = false;

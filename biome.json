@@ -11,6 +11,7 @@
       "server/**",
       "scripts/**",
       "tests/**",
+      "tools/steuerung/**",
       "e2e/**",
       "web/src/**",
       "web/public/sw.js",

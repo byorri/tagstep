@@ -15,5 +15,5 @@
     "types": ["node"],
     "paths": { "emmet": ["./node_modules/emmet/dist/index.d.ts"] }
   },
-  "include": ["shared", "server", "scripts", "tests", "web/src"]
+  "include": ["shared", "server", "scripts", "tests", "tools/steuerung", "web/src"]
 }

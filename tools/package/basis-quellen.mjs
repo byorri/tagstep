@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -111,6 +112,26 @@ export function recipeSums(recipe, origin) {
 }
 
 /**
+ * The recipe folder of one source package from Alpine's own mirror at GitHub, as an archive like the one GitLab serves.
+ * Only the files of that folder are transferred; git checks that they belong to the commit.
+ */
+export function recipeFromMirror(src, file, mirror = 'https://github.com/alpinelinux/aports.git') {
+  const repo = mkdtempSync(join(tmpdir(), 'aports-'));
+  // autocrlf: Git for Windows would otherwise change the line ends, and the checksums with them
+  const git = (...args) =>
+    execFileSync('git', ['-C', repo, '-c', 'core.autocrlf=false', ...args], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  try {
+    git('init', '-q');
+    git('remote', 'add', 'origin', mirror);
+    git('fetch', '-q', '--depth=1', '--filter=tree:0', 'origin', src.commit);
+    const folder = ['main', 'community'].map((r) => `${r}/${src.origin}`).find((f) => git('ls-tree', src.commit, f));
+    if (folder) git('archive', '--format=tar.gz', `--prefix=aports-${src.commit}/`, '-o', resolve(file), src.commit, folder);
+  } finally {
+    rmSync(repo, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+/**
  * Fetches (or takes from the cache) the aports folder of one source package, kept as the archive GitLab serves (its
  * links stay links), and every upstream file of its checksum list, then checks every listed file against its
  * SHA-512, also when it came from the cache. Returns the folder that holds both. Stops on any missing or wrong file:
@@ -124,20 +145,25 @@ export async function fetchSource(src, branch, cache) {
   const sha512 = (data) => createHash('sha512').update(data).digest('hex');
   let recipe = null;
   let members = [];
-  for (const repo of ['main', 'community']) {
-    if (!existsSync(recipeArchive)) {
-      const url = `https://gitlab.alpinelinux.org/alpine/aports/-/archive/${src.commit}/aports-${src.commit}.tar.gz?path=${repo}/${src.origin}`;
-      const data = await download(url).catch(() => null);
-      if (!data) continue;
-      writeFileSync(recipeArchive, data);
-    }
+  const read = () => {
+    if (!existsSync(recipeArchive)) return;
     members = tar(['-tzf', recipeArchive]).toString('utf8').split(/\r?\n/);
     const apkbuild = members.find((m) => m.endsWith(`/${src.origin}/APKBUILD`));
-    if (apkbuild) {
-      recipe = tar(['-xOzf', recipeArchive, apkbuild]).toString('utf8');
-      break;
-    }
-    rmSync(recipeArchive); // not this repository
+    if (apkbuild) recipe = tar(['-xOzf', recipeArchive, apkbuild]).toString('utf8');
+    else rmSync(recipeArchive); // not this repository
+  };
+  read();
+  for (const repo of ['main', 'community']) {
+    if (recipe) break;
+    const url = `https://gitlab.alpinelinux.org/alpine/aports/-/archive/${src.commit}/aports-${src.commit}.tar.gz?path=${repo}/${src.origin}`;
+    const data = await download(url).catch(() => null);
+    if (data) writeFileSync(recipeArchive, data);
+    read();
+  }
+  // their GitLab turns away some networks, the runners of GitHub among them
+  if (!recipe) {
+    recipeFromMirror(src, recipeArchive);
+    read();
   }
   if (!recipe) throw new Error(`${src.origin}: Build-Rezept zum Commit ${src.commit} nicht gefunden`);
   for (const { hash, file } of recipeSums(recipe, src.origin)) {

@@ -8,6 +8,7 @@ Kurz und verbindlich. Begründungen der größeren Entscheidungen stehen in `doc
 npm run check        # Typprüfung, Biome (Lint + Format), Vitest
 npm run e2e          # bei Änderungen an Web-App oder API
 npm run e2e:layout -- http://localhost:<port> <ordner> --assert   # bei Änderungen an Layout oder CSS
+#   bei frischem Datenordner zusätzlich --code=<Einrichtungscode> (Ausgabe des Servers, einrichtungscode.txt)
 ```
 
 `npm run format` korrigiert Formatierung und Importreihenfolge. Ein Commit mit roten Prüfungen ist nicht fertig.

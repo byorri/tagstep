@@ -177,8 +177,12 @@ Kennung der Installation. Wo sie nachfragt, steht in `product.json` (`release.re
 ## Updates und Releases
 
 Ein Release besteht aus dem Windows-Setup, den Docker-Images, `SHA256SUMS` und einer Beschreibung je Kanal
-(`manifest-<Kanal>.json`). Beschreibung und Prüfsummen sind mit Ed25519 signiert. Der private Schlüssel liegt nur beim
-Herausgeber, nie im Repository oder in der CI. Die öffentlichen Schlüssel stehen in `product.json`.
+(`manifest-<Kanal>.json`). Beschreibung und Prüfsummen sind mit Ed25519 signiert. Der private Release-Schlüssel liegt nie im
+Repository. Die öffentlichen Schlüssel stehen in `product.json`.
+
+Übernahme, Bau, Signatur und Veröffentlichung laufen nach Freigabe des Herausgebers in einem privaten Freigabe-Repository
+([ADR 0024](adr/0024-freigabe-und-release-automatisch.md)). Dort liegt der Release-Schlüssel als Secret, das kein Job mit Code
+des Kandidaten erhält. Der Notfallschlüssel bleibt offline.
 
 Die App prüft Signatur, Kanal, Version, Reihenfolge, Ablaufdatum, Größe und Prüfsumme, bevor sie ein Update anbietet.
 Installiert wird nur unter Windows, erst nach Bestätigung und nach einer geprüften Sicherung. In Docker zeigt sie nur die
@@ -210,5 +214,7 @@ Befehle. Gesucht wird in den Releases dieses Repositorys ([ADR 0016](adr/0016-up
 | [0020](adr/0020-links-im-standardbrowser.md) | Links aus der Windows-App im Standardbrowser |
 | [0021](adr/0021-umwandeln.md) | Text und Blöcke umwandeln, Rückfrage vor Verlusten |
 | [0022](adr/0022-passwort-raten.md) | Raten des Passworts bremsen, ohne den Besitzer auszusperren |
+| [0023](adr/0023-pakete-auf-github.md) | Pakete auf GitHub bauen und prüfen (nie in Kraft, ersetzt durch 0024) |
+| [0024](adr/0024-freigabe-und-release-automatisch.md) | Freigaben und Release automatisch, Bau privat |
 
 Nummer 0012 betrifft nur die Vorbereitung dieses Repositorys und ist nicht enthalten.

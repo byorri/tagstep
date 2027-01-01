@@ -5,7 +5,9 @@
 # update restored and undone. The older version is never asked to search: its GitHub access is made up here.
 # -Old, -New: setups below C:\pkg; -Manifest: the folder below C:\pkg with the signed manifest, else the one of -New.
 # C:\out = results. Started by: node tools/package/sandbox/run.mjs --kanalwechsel <old setup> <new setup> [folder]
-param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Manifest)
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Manifest,
+  # the release repository and release key the new package has to know; -OhneSuche: the repository is private (rehearsal)
+  [string]$Quelle = 'byorri/tagstep', [string]$Schluessel = 'd177a970641b88ec', [switch]$OhneSuche)
 . "$PSScriptRoot\hilfen.ps1"
 trap { Write-Log ("ABBRUCH Zeile {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message); Save-Screen 'abbruch'; Save-Logs; Stop-Computer -Force }
 
@@ -28,7 +30,8 @@ function Restart-App([switch]$hard) {
 
 Set-Content -Path $log -Value "Tagstep Kanalwechsel $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -Encoding UTF8
 foreach ($f in @($Old, $New)) { Write-Log ("PAKET {0} SHA256 {1}" -f (Split-Path $f -Leaf), (Get-FileHash -Algorithm SHA256 "C:\pkg\$f").Hash.ToLower()) }
-$m = [System.IO.File]::ReadAllText("C:\pkg\$Manifest\manifest-beta.json", [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+$channel = if ($newVersion -match '-beta\.') { 'beta' } else { 'stable' }
+$m = [System.IO.File]::ReadAllText("C:\pkg\$Manifest\manifest-$channel.json", [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 Write-Log ("FREIGABE {0}, Nummer {1}, gültig bis {2:yyyy-MM-dd}" -f $m.version, $m.sequence, [datetime]$m.expires)
 Write-Log ("Windows {0}, Benutzer {1}" -f [Environment]::OSVersion.Version, $env:USERNAME)
 Test-Step 'Die Freigabe nennt genau dieses Setup' { $m.version -eq $newVersion -and $m.windows.sha256 -eq (Get-FileHash -Algorithm SHA256 "C:\pkg\$New").Hash.ToLower() }
@@ -67,16 +70,16 @@ Test-Step 'Zwei Sicherungen: vor dem Installieren und beim ersten Start' { (Test
 # 3 the public channel: no access left, none asked for, and GitHub answers without one
 Test-Step 'Zugang zum privaten Kanal gelöscht, keine Anmeldung angeboten' { -not (Test-Path "$access*") -and -not $s.login.offered -and -not $s.login.connected }
 $source = (Get-Content "$prog\app\product.json" -Raw -Encoding UTF8 | ConvertFrom-Json).release.releaseRepository
-Test-Step "Update-Quelle im Paket: $source" { $source -eq 'byorri/tagstep' }
+Test-Step "Update-Quelle im Paket: $source" { $source -eq $Quelle }
 $u = Invoke-Api POST '/api/updates/check' $null
 # the channel holds releases signed with the real key: test packages, which know only their throwaway key, must refuse
 # exactly that one
 $known = (Get-Content "$prog\app\product.json" -Raw -Encoding UTF8 | ConvertFrom-Json).release.keys.id
-$foreign = 'd177a970641b88ec' -notin $known -and $u.error.kind -eq 'ungueltig' -and $u.error.message -like '*Unbekannter Signaturschlüssel d177a970641b88ec.'
+$foreign = $Schluessel -notin $known -and $u.error.kind -eq 'ungueltig' -and $u.error.message -like "*Unbekannter Signaturschlüssel $Schluessel."
 # until this release is public the channel still holds an older one: the app that just took this one refuses it as a replay
 $older = if ($u.error.message -match 'Manifest abgelehnt: veraltet \(Freigabe (\d+)') { [int]$Matches[1] -lt $m.sequence } else { $false }
 $replay = $older -and $u.error.kind -eq 'ungueltig' -and -not $u.offer -and [System.IO.File]::ReadAllText("$data\updates\status.json") -match ('"beta":\s*' + $m.sequence + '\b')
-Test-Step "Suche im öffentlichen Kanal ohne Anmeldung ($(if ($u.error) { $u.error.message } elseif ($u.offer) { "angeboten: $($u.offer.version)" } else { 'keine neuere Version' }))" { $u.lastCheck -and (-not $u.error -or $foreign -or $replay) }
+if ($OhneSuche) { Write-Log 'NICHT GEPRÜFT: Suche im öffentlichen Kanal (privates Probe-Repository)' } else { Test-Step "Suche im öffentlichen Kanal ohne Anmeldung ($(if ($u.error) { $u.error.message } elseif ($u.offer) { "angeboten: $($u.offer.version)" } else { 'keine neuere Version' }))" { $u.lastCheck -and (-not $u.error -or $foreign -or $replay) } }
 
 # 4 restart and a hard stop (power cut)
 Save-Entry "$text (nach dem Update)"

@@ -234,11 +234,19 @@ Start-Sleep -Seconds 6
 Save-Screen '02-startfehler'
 Test-Step 'Startfehler: Meldung statt stillem Absturz' { @(Get-Process LernPilot -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq $newName }).Count -ge 1 }
 Get-Process LernPilot -ErrorAction SilentlyContinue | Stop-Process -Force
+# ending takes a moment: a start that still finds the old starter leaves the server to it and ends
+Wait-Gone LernPilot | Out-Null
 Rename-Item "$prog\runtime\node.exe.weg" 'node.exe'
 
 # 8 uninstall while running keeps the data, reinstall uses them
 Start-Process -FilePath $exe -ArgumentList '--hintergrund'
-Test-Step 'Vor der Deinstallation läuft die App' { $null -ne (Wait-Health) }
+$h = Wait-Health
+Test-Step 'Vor der Deinstallation läuft die App' { $null -ne $h }
+if (-not $h) {
+  # what is there instead, so that a failed run on another PC explains itself
+  Write-Log ("        Prozesse: {0}" -f ((Get-Process LernPilot, node -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) '$($_.MainWindowTitle)'" }) -join ', '))
+  Get-Content "$data\logs\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Write-Log "        log: $_" }
+}
 $u = Start-Process -FilePath "$prog\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
 Start-Sleep -Seconds 3
 Test-Step 'Deinstallation (Exit 0): App beendet, Programm und Verknüpfungen weg' { $u.ExitCode -eq 0 -and (Wait-Gone node 5) -and -not (Test-Path $exe) -and "$(Get-Links $oldName)$(Get-Links $newName)" -eq '' -and @(Get-AppEntries).Count -eq 0 }

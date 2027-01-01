@@ -226,6 +226,7 @@ const exited = new Promise((done) => server.once('exit', done));
 // the scale of the whole browser, not of one page: the preview runs in a process of its own and has to follow it
 const browser = await chromium.launch({
   channel: 'msedge',
+  chromiumSandbox: true,
   args: ['--force-device-scale-factor=2'],
 });
 try {

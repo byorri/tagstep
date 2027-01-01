@@ -1,0 +1,18 @@
+# Development tools and tasks. The tasks only call the package scripts, so npm stays the way to run them everywhere.
+[tools]
+# exact version: the Windows package ships the Node that builds it and expects its licence text (tools/package/)
+node = "24.24.0"
+
+[tasks.setup]
+description = "Install dependencies from the lockfile"
+run = "npm ci --no-audit --no-fund"
+
+[tasks.check]
+description = "Type check, lint, format and tests"
+run = "npm run check"
+# the hidden-input test types into a real terminal; with TERM=dumb (agent shells) readline ignores backspace and it hangs
+env = { TERM = "xterm-256color" }
+
+[tasks.build]
+description = "Build the web app into dist/"
+run = "npm run build"

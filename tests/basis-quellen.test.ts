@@ -1,9 +1,13 @@
 // Licence notices of the Docker base: the package list is read right, and every GPL package gets its source entry.
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error plain JS module of the package tools
 import * as basis from '../tools/package/basis-quellen.mjs';
 
-const { alpineBranch, checkSource, noticeText, parseApkDb, recipeSums, sourcePackages } = basis;
+const { alpineBranch, checkSource, noticeText, parseApkDb, recipeFromMirror, recipeSums, sourcePackages, tar } = basis;
 
 const DB = `C:Q1abc=
 P:busybox
@@ -27,6 +31,10 @@ L:MIT
 o:alpine-base
 c:23591324c1a3658d08c79dbf8ddda4dec89627a4
 `;
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('Basis-Abbild', () => {
   it('liest Name, Version, Lizenz, Quellpaket und Commit; Unterpakete teilen eine Quelle', () => {
@@ -69,5 +77,42 @@ describe('Basis-Abbild', () => {
     expect(text).toContain('Wortlaut der GPL-2.0: busybox-LICENSE.txt');
     for (const s of ['busybox', 'ssl_client', 'GPL-2.0-only', 'x-docker-quellen.tar', 'node:24-alpine@sha256:00'])
       expect(text).toContain(s);
+  });
+
+  it('holt vom Git-Spiegel nur den Ordner des Pakets, aus genau dem genannten Commit', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lernpilot-spiegel-'));
+    const mirror = join(dir, 'aports');
+    const url = `file://${mirror.replaceAll('\\', '/')}`;
+    const put = (file: string, text: string) => {
+      mkdirSync(join(mirror, file, '..'), { recursive: true });
+      writeFileSync(join(mirror, file), text);
+    };
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', mirror, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
+        encoding: 'utf8',
+      }).trim();
+    put('main/busybox/APKBUILD', 'pkgver=1\n');
+    put('community/anderes/APKBUILD', 'pkgver=1\n');
+    git('init', '-q');
+    git('config', 'uploadpack.allowFilter', 'true');
+    git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+    git('config', 'core.autocrlf', 'false');
+    git('add', '.');
+    git('commit', '-qm', 'eins');
+    const commit = git('rev-parse', 'HEAD');
+    put('main/busybox/APKBUILD', 'pkgver=2\n');
+    git('commit', '-qam', 'zwei');
+
+    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file'); // git loads missing files of a partial clone over the network only
+    const file = join(dir, 'busybox.tar.gz');
+    recipeFromMirror({ origin: 'busybox', commit }, file, url);
+    const recipe = `aports-${commit}/main/busybox/APKBUILD`;
+    const files = tar(['-tzf', file]).toString().trim().split(/\r?\n/);
+    expect(files.filter((f: string) => !f.endsWith('/'))).toEqual([recipe]);
+    expect(tar(['-xOzf', file, recipe]).toString()).toBe('pkgver=1\n');
+
+    const none = join(dir, 'fehlt.tar.gz');
+    recipeFromMirror({ origin: 'fehlt', commit }, none, url);
+    expect(existsSync(none)).toBe(false);
   });
 });
